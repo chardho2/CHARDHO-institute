@@ -516,4 +516,17 @@ test('static site and its assets are served by the API server', async () => {
 
   const client = await fetch(`${baseUrl}/js/chardho-api.js`);
   assert.equal(client.status, 200);
+
+  const manifest = await fetch(`${baseUrl}/manifest.webmanifest`);
+  assert.equal(manifest.status, 200);
+  assert.match(manifest.headers.get('content-type') || '', /manifest\+json/);
+  const manifestJson = await manifest.json();
+  assert.equal(manifestJson.display, 'standalone');
+
+  const icon = await fetch(`${baseUrl}/icon-192.png`);
+  assert.equal(icon.status, 200);
+  assert.match(icon.headers.get('content-type') || '', /image\/png/);
+
+  const shortcut = await fetch(`${baseUrl}/index1.html?page=verify`);
+  assert.equal(shortcut.status, 200);
 });

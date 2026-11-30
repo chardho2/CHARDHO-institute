@@ -46,6 +46,8 @@ These accounts are **not created when `NODE_ENV=production`** unless
 
 ```
 index1.html                 The site (now served by Express, wiring via js/chardho-api.js)
+manifest.webmanifest        PWA manifest (installable on Android/iOS/desktop)
+icon-192.png, icon-512.png  Install icons (maskable), apple-touch-icon.png, favicons
 js/chardho-api.js           Browser API client + graceful offline fallback
 docs/DATABASE.md            Schema, ERD, queries, backup and engine-switch guide
 server/
@@ -63,6 +65,34 @@ tests/
   api.test.js               HTTP contract, auth, RBAC, validation, hardening
   frontend.test.js          jsdom end-to-end: real page + real API
 ```
+
+---
+
+## Multi-device support
+
+The page is responsive (Tailwind breakpoints at 640/768/1024px) and hardened for
+real devices rather than just narrow browser windows:
+
+| Concern | Handling |
+| --- | --- |
+| Notched phones | `viewport-fit=cover` + `env(safe-area-inset-*)` on the utility bar, footer and toasts |
+| Mobile browser chrome | dialogs size against `100dvh`, so address-bar collapse cannot clip them |
+| iOS focus zoom | inputs are forced to 16px below 768px |
+| Touch | 44px targets in the mobile drawer/theme button, no 300ms tap delay (`touch-action`) |
+| Landscape phones | tall dialogs switch to top-aligned scrolling under 560px height |
+| Small screens | the admin enrollment table scrolls horizontally (540px minimum) instead of crushing |
+| Long IDs/emails | credential IDs and verify results wrap instead of overflowing |
+| Tap-to-call | campus number is a `tel:` link in the header, contact page and dashboards |
+| Keyboards/autofill | `inputmode` + `autocomplete` on phone, OTP, PIN, email and password fields |
+| Motion sensitivity | `prefers-reduced-motion` disables animations and smooth scrolling |
+| Install | PWA manifest, maskable 192/512 icons, Apple touch icon and standalone display |
+| Sharing | Open Graph + Twitter cards with title, description and logo image |
+| Deep links | `/?page=verify`, `/?page=student`, `/?page=courses` open that page (used by PWA shortcuts) |
+
+The install icons are generated from `logo.png` with ImageMagick; regenerate with
+the same 80% logo-on-navy composition if the brand mark changes. Tests in
+`tests/responsive.test.js` fail if the viewport meta, safe-area/dvh CSS, input
+hints, table scrolling, tap-to-call links or icon dimensions regress.
 
 ---
 
@@ -299,7 +329,7 @@ Restart=always
 npm test
 ```
 
-40 tests, split across:
+51 tests, split across:
 
 - `tests/api.test.js` — health, catalog/filters, database inventory, enrollment fee integrity,
   validation, contact, certificate verification/revocation, password + OTP login,
@@ -309,6 +339,9 @@ npm test
   live server and drives the actual forms: catalog hydration, contact submit,
   certificate verification, student login, enrollment, admin course/announcement
   publishing, faculty note publishing, plus the offline fallback.
+- `tests/responsive.test.js` — device readiness: viewport/safe-area metadata,
+  PWA manifest and icon dimensions, dialog `dvh` handling, touch targets,
+  iOS input zoom, table scrolling, tap-to-call links and deep-link handling.
 
 Tests use an in-memory database and a throwaway JWT secret; they never touch
 `server/data/chardho.db`.

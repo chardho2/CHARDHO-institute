@@ -2,8 +2,29 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Chardho Aspire Institute | Hindupur Career & Tech Academy</title>
+    <meta name="description" content="Chardho Aspire Institute, Hindupur — industry-aligned Full-Stack, AI, Data Analytics, Cyber Security, Cloud and Design programs with placement drives, verified digital certificates and transparent dual fee tracks.">
+    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#020617" media="(prefers-color-scheme: dark)">
+    <meta name="format-detection" content="telephone=no">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Chardho">
+    <meta name="application-name" content="Chardho Aspire">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Chardho Aspire Institute">
+    <meta property="og:title" content="Chardho Aspire Institute | Hindupur Career &amp; Tech Academy">
+    <meta property="og:description" content="Career-focused software, AI, data, cloud and design programs in Hindupur with placement drives and verified digital certificates.">
+    <meta property="og:image" content="logo.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Chardho Aspire Institute | Hindupur">
+    <meta name="twitter:description" content="Industry-aligned tech programs, transparent fees and verifiable certificates from Chardho Aspire Institute, Hindupur.">
+    <meta name="twitter:image" content="logo.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -85,6 +106,85 @@
         }
         .page-view:not(.hidden) {
             animation: pageFade 0.24s ease-out;
+        }
+
+        /* ==================== CROSS-DEVICE HARDENING ==================== */
+        /* Consistent text scaling and wrapping on phones, tablets and desktops */
+        html, body {
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+            overflow-wrap: break-word;
+        }
+        img, svg, video, canvas { max-width: 100%; height: auto; }
+        button, a, input, select, textarea { touch-action: manipulation; }
+        a, button { -webkit-tap-highlight-color: transparent; }
+        #verify-result, #cert-preview-id, #student-enrolled-card { overflow-wrap: anywhere; }
+
+        /* iOS zooms the page when an input below 16px receives focus */
+        @media (max-width: 767px) {
+            input, select, textarea { font-size: 16px !important; }
+        }
+
+        /* Notch, rounded corners and gesture-bar safe areas (iPhone / Android) */
+        @supports (padding: max(0px)) {
+            #top-campus-bar {
+                padding-top: env(safe-area-inset-top);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+            footer { padding-bottom: env(safe-area-inset-bottom); }
+            @media (max-width: 639px) {
+                #toast-container {
+                    left: calc(1rem + env(safe-area-inset-left));
+                    right: calc(1rem + env(safe-area-inset-right));
+                    bottom: calc(1.25rem + env(safe-area-inset-bottom));
+                }
+            }
+            @media (min-width: 640px) {
+                #toast-container {
+                    right: calc(1.25rem + env(safe-area-inset-right));
+                    bottom: calc(1.25rem + env(safe-area-inset-bottom));
+                }
+            }
+        }
+
+        /* Dialogs use the dynamic viewport so mobile browser chrome cannot clip them */
+        #enroll-modal, #cert-modal {
+            padding-top: max(1rem, env(safe-area-inset-top));
+            padding-bottom: max(1rem, env(safe-area-inset-bottom));
+        }
+        #enroll-modal > div, #cert-modal > div { max-height: calc(100vh - 2rem); }
+        @supports (height: 100dvh) {
+            #enroll-modal > div, #cert-modal > div { max-height: calc(100dvh - 2rem); }
+            #mobile-menu { max-height: calc(100dvh - 5.5rem); }
+        }
+
+        /* The mobile drawer stays scrollable on short screens */
+        #mobile-menu {
+            max-height: calc(100vh - 5.5rem);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* Comfortable touch targets without changing desktop density */
+        @media (pointer: coarse) {
+            #mobile-menu button, #mobile-menu-btn, #theme-toggle-btn { min-height: 44px; }
+        }
+
+        /* Landscape phones: allow tall dialogs to scroll from the top */
+        @media (max-height: 560px) and (orientation: landscape) {
+            #enroll-modal, #cert-modal { align-items: flex-start; overflow-y: auto; }
+        }
+
+        /* Respect reduced-motion preferences on every platform */
+        @media (prefers-reduced-motion: reduce) {
+            html { scroll-behavior: auto; }
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
         }
     </style>
 </head>
@@ -492,16 +592,16 @@
                     <form onsubmit="handleStudentLogin(event)" class="space-y-4">
                         <div>
                             <label class="block text-xs font-bold mb-1">Student Email or Hindupur Roll ID</label>
-                            <input id="stu-email" type="text" required placeholder="student@chardho.com or HDP-2026-104" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold">
+                            <input id="stu-email" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="student@chardho.com or HDP-2026-104" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold">
                         </div>
                         <div id="stu-pass-group">
                             <label class="block text-xs font-bold mb-1">Portal Password</label>
-                            <input id="stu-pass" type="password" placeholder="********" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold">
+                            <input id="stu-pass" type="password" autocomplete="current-password" placeholder="********" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold">
                         </div>
                         <div id="stu-otp-group" class="hidden space-y-2">
                             <label class="block text-xs font-bold">6-Digit Campus SMS / WhatsApp OTP</label>
                             <div class="flex gap-2">
-                                <input id="stu-otp" type="text" maxlength="6" placeholder="515201" class="flex-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-mono font-bold tracking-widest">
+                                <input id="stu-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="515201" class="flex-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-mono font-bold tracking-widest">
                                 <button type="button" onclick="showToast('Demo OTP 515201 sent to registered mobile!', 'info')" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold cursor-pointer">Send OTP</button>
                             </div>
                         </div>
@@ -590,11 +690,11 @@
                         </div>
                         <div>
                             <label class="block text-xs font-bold mb-1">Faculty Email</label>
-                            <input id="fac-email" type="email" required placeholder="faculty@chardho.com" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold">
+                            <input id="fac-email" type="email" required autocomplete="username" autocapitalize="none" placeholder="faculty@chardho.com" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold">
                         </div>
                         <div>
                             <label class="block text-xs font-bold mb-1">Mentor Access Key</label>
-                            <input id="fac-pass" type="password" required placeholder="********" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold">
+                            <input id="fac-pass" type="password" required autocomplete="current-password" placeholder="********" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold">
                         </div>
                         <button type="submit" class="w-full bg-teal-600 hover:bg-teal-500 text-white font-extrabold py-3.5 rounded-xl text-xs shadow-lg cursor-pointer">
                             Launch Faculty Workspace &rarr;
@@ -671,16 +771,16 @@
                     <form onsubmit="handleAdminLogin(event)" class="space-y-4">
                         <div>
                             <label class="block text-xs font-bold mb-1">Admin Email</label>
-                            <input id="adm-email" type="email" required placeholder="admin@chardho.com" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold">
+                            <input id="adm-email" type="email" required autocomplete="username" autocapitalize="none" placeholder="admin@chardho.com" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold">
                         </div>
                         <div class="grid sm:grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-xs font-bold mb-1">Password</label>
-                                <input id="adm-pass" type="password" required placeholder="••••••••" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold">
+                                <input id="adm-pass" type="password" required autocomplete="current-password" placeholder="••••••••" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-semibold">
                             </div>
                             <div>
                                 <label class="block text-xs font-bold mb-1">Hindupur Campus PIN</label>
-                                <input id="adm-pin" type="password" maxlength="4" required placeholder="5152" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-mono font-bold tracking-widest">
+                                <input id="adm-pin" type="password" maxlength="4" required inputmode="numeric" autocomplete="off" placeholder="5152" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs font-mono font-bold tracking-widest">
                             </div>
                         </div>
                         <button type="submit" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold py-3.5 rounded-xl text-xs shadow-lg cursor-pointer">
@@ -758,7 +858,7 @@
                 <!-- Live Enrollments Table -->
                 <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-3xl space-y-4 overflow-x-auto">
                     <h3 class="text-lg font-black">Recent Student Enrollments & Fee Track Log</h3>
-                    <table class="w-full text-left text-xs">
+                    <table class="w-full min-w-[540px] text-left text-xs">
                         <thead class="border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase text-[10px]">
                             <tr>
                                 <th class="py-2.5 pr-4">Student</th>
@@ -799,7 +899,7 @@
                                 <i class="fa-solid fa-phone-volume text-lg text-emerald-500 mt-0.5"></i>
                                 <div>
                                     <div class="font-bold text-sm text-slate-900 dark:text-white">Admissions & Placement Desk</div>
-                                    <div class="text-slate-500 mt-1">+91 94926 20142</div>
+                                    <div class="text-slate-500 mt-1"><a href="tel:+919492620142" class="font-bold hover:text-indigo-600 dark:hover:text-cyan-400">+91 94926 20142</a></div>
                                 </div>
                             </div>
                             <div class="flex items-start gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
@@ -822,11 +922,11 @@
                                 <div class="grid sm:grid-cols-2 gap-4">
                                     <div>
                                         <label class="block text-xs font-bold mb-1">Full Name</label>
-                                        <input id="contact-name" type="text" required placeholder="Your full name" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs">
+                                        <input id="contact-name" type="text" required autocomplete="name" autocapitalize="words" placeholder="Your full name" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs">
                                     </div>
                                     <div>
                                         <label class="block text-xs font-bold mb-1">Mobile Number</label>
-                                        <input id="contact-phone" type="tel" required placeholder="+91 94926 20142" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs">
+                                        <input id="contact-phone" type="tel" required inputmode="tel" autocomplete="tel" placeholder="+91 94926 20142" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs">
                                     </div>
                                 </div>
                                 <div>
@@ -942,14 +1042,14 @@
     </footer>
 
     <!-- ==================== ENROLLMENT & PAYMENT CHECKOUT MODAL ==================== -->
-    <div id="enroll-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="enroll-modal" role="dialog" aria-modal="true" aria-label="Enrollment form" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto">
             <div class="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
                 <div>
                     <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-cyan-400">Hindupur Admissions Checkout</span>
                     <h3 id="modal-course-title" class="text-lg font-black text-slate-900 dark:text-white">Enroll in Program</h3>
                 </div>
-                <button onclick="closeEnrollModal()" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 hover:text-slate-900 cursor-pointer">
+                <button onclick="closeEnrollModal()" aria-label="Close enrollment form" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 hover:text-slate-900 cursor-pointer">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
@@ -1007,8 +1107,8 @@
                 
 
                 <div class="grid sm:grid-cols-2 gap-3">
-                    <input id="enroll-name" type="text" required placeholder="Student Full Name" class="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-semibold">
-                    <input id="enroll-phone" type="tel" required placeholder="Mobile (+91)" class="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-semibold">
+                    <input id="enroll-name" type="text" required autocomplete="name" autocapitalize="words" placeholder="Student Full Name" class="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-semibold">
+                    <input id="enroll-phone" type="tel" required inputmode="tel" autocomplete="tel" placeholder="Mobile (+91)" class="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-semibold">
                 </div>
 
                 <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
@@ -1024,14 +1124,14 @@
     </div>
 
     <!-- ==================== DIGITAL CERTIFICATE GENERATOR MODAL ==================== -->
-    <div id="cert-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-3xl w-full p-5 sm:p-8 shadow-2xl space-y-5 my-auto">
+    <div id="cert-modal" role="dialog" aria-modal="true" aria-label="Certificate preview" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-3xl w-full p-5 sm:p-8 shadow-2xl space-y-5 my-auto max-h-[92vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
                 <div>
                     <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">Chardho LLP Official Credential Studio</span>
                     <h3 class="text-lg font-black text-slate-900 dark:text-white">Course Completion Diploma & PDF Export</h3>
                 </div>
-                <button onclick="closeCertModal()" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center cursor-pointer">
+                <button onclick="closeCertModal()" aria-label="Close certificate preview" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center cursor-pointer">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>

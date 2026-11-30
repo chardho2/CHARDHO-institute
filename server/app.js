@@ -132,6 +132,11 @@ export function createApp() {
   };
   app.get(['/', '/index.html', '/index1.html'], sendIndex);
 
+  app.get('/manifest.webmanifest', (_req, res) => {
+    res.type('application/manifest+json');
+    res.sendFile(resolve(config.staticDir, 'manifest.webmanifest'));
+  });
+
   app.use('/js', express.static(resolve(config.staticDir, 'js'), { maxAge: '1h' }));
 
   // Root-level images used by the catalog and certificate preview.

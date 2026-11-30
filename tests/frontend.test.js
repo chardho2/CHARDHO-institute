@@ -281,6 +281,30 @@ test('faculty can sign in and publish a study note from the portal', async () =>
   assert.equal(document.getElementById('fac-note-title').value, '');
 });
 
+test('?page= deep links open the requested portal on load', async () => {
+  const deepDom = new JSDOM(html, {
+    url: `${baseUrl}/?page=verify`,
+    runScripts: 'dangerously',
+    pretendToBeVisual: true,
+    virtualConsole: new VirtualConsole(),
+  });
+  const deepWindow = deepDom.window;
+  deepWindow.fetch = (input, init) => fetch(new URL(input, baseUrl), init);
+  deepWindow.AbortController = globalThis.AbortController;
+  deepWindow.AbortSignal = globalThis.AbortSignal;
+  deepWindow.eval(clientSource);
+
+  try {
+    await waitFor(
+      () => !deepWindow.document.getElementById('page-verify').classList.contains('hidden'),
+      { label: 'deep-linked verify page' },
+    );
+    assert.ok(deepWindow.document.getElementById('page-home').classList.contains('hidden'));
+  } finally {
+    deepWindow.close();
+  }
+});
+
 test('the client falls back to the inline demo when the API is unreachable', () => {
   const fresh = new JSDOM(html.replace('js/chardho-api.js', 'js/missing-client.js'), {
     url: 'https://static.example.com/',

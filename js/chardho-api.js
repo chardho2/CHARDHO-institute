@@ -253,7 +253,8 @@
     if (!enrollment) {
       card.innerHTML =
         '<div class="text-xs text-slate-500">No active enrollment is linked to this account yet. ' +
-        'Please contact the Hindupur front desk on +91 94926 20142.</div>';
+        'Please contact the Hindupur front desk on ' +
+        '<a class="font-bold underline" href="tel:+919492620142">+91 94926 20142</a>.</div>';
       return;
     }
     var course = findCourse(enrollment.courseId) || {};
@@ -777,10 +778,25 @@
 
   currentUser = readStoredUser();
 
+  // PWA shortcuts and shared links can target a page, e.g. /?page=verify.
+  function openRequestedPage() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var page = params.get('page');
+      var allowed = ['home', 'courses', 'faculty', 'verify', 'contact', 'portals', 'student', 'faculty-portal', 'admin'];
+      if (page && allowed.indexOf(page) !== -1 && typeof window.switchPage === 'function') {
+        window.switchPage(page);
+      }
+    } catch (err) {
+      /* URLSearchParams unsupported: stay on home */
+    }
+  }
+
   window.addEventListener('DOMContentLoaded', function () {
     bindOtpButton();
     restoreSession().finally(hydrateFromApi).catch(function () {
       /* remain in offline demo mode */
     });
+    openRequestedPage();
   });
 })();

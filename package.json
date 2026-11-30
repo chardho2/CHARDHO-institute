@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
-    "test": "NODE_ENV=test JWT_SECRET=test-secret-not-for-production DB_PATH=:memory: node --disable-warning=ExperimentalWarning --test tests/api.test.js tests/frontend.test.js",
+    "test": "NODE_ENV=test JWT_SECRET=test-secret-not-for-production DB_PATH=:memory: node --disable-warning=ExperimentalWarning --test tests/api.test.js tests/frontend.test.js tests/responsive.test.js",
     "db:reset": "node --disable-warning=ExperimentalWarning server/scripts/reset-db.js",
     "extract:seed": "node server/scripts/extract-seed.mjs",
     "create-admin": "node --disable-warning=ExperimentalWarning server/scripts/create-admin.js",
