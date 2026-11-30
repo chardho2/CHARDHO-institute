@@ -1,0 +1,141 @@
+-- Chardho Aspire Institute · backend schema (SQLite)
+-- All timestamps are ISO-8601 UTC strings. Money is stored in whole rupees.
+
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+  id            TEXT PRIMARY KEY,
+  role          TEXT NOT NULL CHECK (role IN ('student', 'faculty', 'admin')),
+  name          TEXT NOT NULL,
+  email         TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  phone         TEXT,
+  roll_no       TEXT UNIQUE,
+  department    TEXT,
+  password_hash TEXT NOT NULL,
+  is_active     INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT,
+  ip         TEXT,
+  user_agent TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS otp_codes (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash   TEXT NOT NULL,
+  purpose     TEXT NOT NULL DEFAULT 'login',
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  expires_at  TEXT NOT NULL,
+  consumed_at TEXT,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_otp_user ON otp_codes(user_id, purpose);
+
+CREATE TABLE IF NOT EXISTS courses (
+  id                TEXT PRIMARY KEY,
+  title             TEXT NOT NULL,
+  category          TEXT NOT NULL,
+  duration          TEXT NOT NULL,
+  instructor        TEXT NOT NULL,
+  with_placements   INTEGER NOT NULL CHECK (with_placements >= 0),
+  without_placements INTEGER NOT NULL CHECK (without_placements >= 0),
+  cert_prefix       TEXT NOT NULL,
+  image             TEXT NOT NULL DEFAULT 'logo.png',
+  summary           TEXT NOT NULL DEFAULT '',
+  modules           TEXT NOT NULL DEFAULT '[]',
+  is_published      INTEGER NOT NULL DEFAULT 1,
+  sort_order        INTEGER NOT NULL DEFAULT 0,
+  created_at        TEXT NOT NULL,
+  updated_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_courses_category ON courses(category, is_published);
+
+CREATE TABLE IF NOT EXISTS faculty (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT REFERENCES users(id) ON DELETE SET NULL,
+  name        TEXT NOT NULL,
+  role        TEXT NOT NULL,
+  experience  TEXT NOT NULL DEFAULT '',
+  skills      TEXT NOT NULL DEFAULT '',
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS announcements (
+  id           TEXT PRIMARY KEY,
+  tag          TEXT NOT NULL,
+  title        TEXT NOT NULL,
+  body         TEXT NOT NULL,
+  is_published INTEGER NOT NULL DEFAULT 1,
+  created_by   TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS enrollments (
+  id             TEXT PRIMARY KEY,
+  user_id        TEXT REFERENCES users(id) ON DELETE SET NULL,
+  student_name   TEXT NOT NULL,
+  phone          TEXT NOT NULL,
+  email          TEXT,
+  course_id      TEXT NOT NULL REFERENCES courses(id),
+  course_title   TEXT NOT NULL,
+  track          TEXT NOT NULL CHECK (track IN ('With Placements', 'Without Placements')),
+  amount_inr     INTEGER NOT NULL CHECK (amount_inr >= 0),
+  payment_method TEXT NOT NULL DEFAULT 'UPI / QR',
+  status         TEXT NOT NULL DEFAULT 'pending'
+                 CHECK (status IN ('pending', 'verified', 'cancelled')),
+  notes          TEXT,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_enrollments_course ON enrollments(course_id);
+CREATE INDEX IF NOT EXISTS idx_enrollments_created ON enrollments(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_enrollments_user ON enrollments(user_id);
+
+CREATE TABLE IF NOT EXISTS enquiries (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  phone      TEXT NOT NULL,
+  email      TEXT,
+  course     TEXT,
+  message    TEXT NOT NULL,
+  status     TEXT NOT NULL DEFAULT 'new'
+             CHECK (status IN ('new', 'contacted', 'closed')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_enquiries_created ON enquiries(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS certificates (
+  id            TEXT PRIMARY KEY,
+  user_id       TEXT REFERENCES users(id) ON DELETE SET NULL,
+  student_name  TEXT NOT NULL,
+  course_id     TEXT REFERENCES courses(id) ON DELETE SET NULL,
+  course_title  TEXT NOT NULL,
+  issued_on     TEXT NOT NULL,
+  grade         TEXT NOT NULL DEFAULT 'A+ (Distinction)',
+  status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
+  created_by    TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_certificates_user ON certificates(user_id);
+
+CREATE TABLE IF NOT EXISTS faculty_notes (
+  id               TEXT PRIMARY KEY,
+  faculty_user_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  course_id        TEXT REFERENCES courses(id) ON DELETE SET NULL,
+  title            TEXT NOT NULL,
+  body             TEXT NOT NULL DEFAULT '',
+  is_published     INTEGER NOT NULL DEFAULT 1,
+  created_at       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notes_faculty ON faculty_notes(faculty_user_id, created_at DESC);

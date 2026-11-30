@@ -1,0 +1,271 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import config from './config.js';
+import { get, run, transaction } from './db.js';
+import { hashPassword } from './lib/passwords.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const seedData = JSON.parse(readFileSync(resolve(here, 'seed-data.json'), 'utf8'));
+
+export const DEMO_ACCOUNTS = Object.freeze({
+  student: { email: 'student@chardho.com', password: 'student123', rollNo: 'HDP-2026-104' },
+  faculty: { email: 'faculty@chardho.com', password: 'mentor123' },
+  admin: { email: 'admin@chardho.com', password: 'admin123' },
+});
+
+function now() {
+  return new Date().toISOString();
+}
+
+function amountFromDisplay(value) {
+  const digits = String(value || '').replace(/[^0-9]/g, '');
+  return digits ? Number.parseInt(digits, 10) : 0;
+}
+
+function createUser({ role, name, email, password, phone = null, rollNo = null, department = null }) {
+  const timestamp = now();
+  const id = randomUUID();
+  run(
+    `INSERT INTO users (id, role, name, email, phone, roll_no, department, password_hash, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+    id,
+    role,
+    name,
+    email,
+    phone,
+    rollNo,
+    department,
+    hashPassword(password),
+    timestamp,
+    timestamp,
+  );
+  return id;
+}
+
+function seedCourses() {
+  const timestamp = now();
+  seedData.courses.forEach((course, index) => {
+    run(
+      `INSERT INTO courses (id, title, category, duration, instructor, with_placements, without_placements,
+                            cert_prefix, image, summary, modules, is_published, sort_order, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+      course.id,
+      course.title,
+      course.category,
+      course.duration,
+      course.instructor,
+      Number(course.withPlacements) || 0,
+      Number(course.withoutPlacements) || 0,
+      course.certPrefix,
+      course.image || 'logo.png',
+      course.summary || '',
+      JSON.stringify(course.modules || []),
+      index,
+      timestamp,
+      timestamp,
+    );
+  });
+}
+
+function seedFaculty(facultyUserId, facultyDepartment) {
+  const timestamp = now();
+  seedData.faculty.forEach((member, index) => {
+    run(
+      `INSERT INTO faculty (id, user_id, name, role, experience, skills, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      randomUUID(),
+      member.name === 'T. Divya' ? facultyUserId : null,
+      member.name,
+      member.role,
+      member.exp,
+      member.skills,
+      index,
+      timestamp,
+    );
+  });
+  // Make sure the demo faculty account has a directory entry even if the name
+  // above ever changes.
+  if (!facultyUserId) return;
+  const linked = get('SELECT 1 AS ok FROM faculty WHERE user_id = ?', facultyUserId);
+  if (!linked) {
+    run(
+      `INSERT INTO faculty (id, user_id, name, role, experience, skills, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      randomUUID(),
+      facultyUserId,
+      'T. Divya',
+      facultyDepartment || 'Lead Full-Stack Engineering',
+      '6+ Yrs Industry',
+      'React · Node.js · System Design',
+      seedData.faculty.length,
+      timestamp,
+    );
+  }
+}
+
+function seedAnnouncements(adminId) {
+  const base = Date.now();
+  seedData.announcements.forEach((item, index) => {
+    run(
+      `INSERT INTO announcements (id, tag, title, body, is_published, created_by, created_at)
+       VALUES (?, ?, ?, ?, 1, ?, ?)`,
+      randomUUID(),
+      item.tag,
+      item.title,
+      item.desc,
+      adminId,
+      new Date(base - index * 86_400_000).toISOString(),
+    );
+  });
+}
+
+function findCourseIdForTitle(title) {
+  const exact = get('SELECT id FROM courses WHERE title = ?', title);
+  if (exact) return exact.id;
+  const rows = get('SELECT id FROM courses WHERE title LIKE ? ORDER BY sort_order LIMIT 1', `%${title.split(' ')[0]}%`);
+  return rows ? rows.id : get('SELECT id FROM courses ORDER BY sort_order LIMIT 1')?.id;
+}
+
+function seedEnrollments(studentId) {
+  const base = Date.now();
+  seedData.enrollments.forEach((item, index) => {
+    const courseId = findCourseIdForTitle(item.course);
+    if (!courseId) return;
+    const course = get('SELECT title FROM courses WHERE id = ?', courseId);
+    const isDemoStudent = item.student === 'Karthik Reddy';
+    const createdAt = new Date(base - (index + 1) * 36_00_000).toISOString();
+    run(
+      `INSERT INTO enrollments (id, user_id, student_name, phone, email, course_id, course_title,
+                                track, amount_inr, payment_method, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `CHARDHO-ENR-SEED${String(index + 1).padStart(4, '0')}`,
+      isDemoStudent ? studentId : null,
+      item.student,
+      isDemoStudent ? '+919492620142' : '+919000000000',
+      isDemoStudent ? DEMO_ACCOUNTS.student.email : null,
+      courseId,
+      course.title,
+      item.track,
+      amountFromDisplay(item.amount),
+      'UPI / QR',
+      'verified',
+      createdAt,
+      createdAt,
+    );
+  });
+}
+
+function seedCertificates(studentId, adminId) {
+  const base = Date.now();
+  Object.entries(seedData.certificates).forEach(([credentialId, record], index) => {
+    const courseId = get('SELECT id FROM courses WHERE title = ?', record.course)?.id ?? null;
+    run(
+      `INSERT INTO certificates (id, user_id, student_name, course_id, course_title, issued_on, grade, status, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+      credentialId,
+      record.student === 'Karthik Reddy' ? studentId : null,
+      record.student,
+      courseId,
+      record.course,
+      record.date,
+      record.grade,
+      adminId,
+      new Date(base - index * 3_600_000).toISOString(),
+    );
+  });
+}
+
+function seedFacultyNote(facultyUserId) {
+  run(
+    `INSERT INTO faculty_notes (id, faculty_user_id, course_id, title, body, is_published, created_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?)`,
+    randomUUID(),
+    facultyUserId,
+    'fs-web',
+    'Week 8 - JWT Authentication & Deployment Guide',
+    'Session recording and lab worksheet uploaded for the Hindupur morning batch. Covers access vs refresh tokens, role guards, and a Render deployment checklist.',
+    now(),
+  );
+}
+
+/**
+ * Populate a brand-new database with the institute's catalog and demo accounts.
+ * Returns a summary of what was created; safe to call on every boot.
+ */
+export function seedDatabase({ force = false } = {}) {
+  const existingUsers = get('SELECT COUNT(*) AS count FROM users').count;
+  const existingCourses = get('SELECT COUNT(*) AS count FROM courses').count;
+  if (!force && (existingUsers > 0 || existingCourses > 0)) {
+    return { seeded: false };
+  }
+
+  return transaction(() => {
+    seedCourses();
+
+    // Demo accounts (and the demo enrollments/certificates attached to them)
+    // are only created in demo mode. A production database gets an admin from
+    // ADMIN_EMAIL / ADMIN_PASSWORD, or via `npm run create-admin`.
+    const demo = config.demoMode;
+    let adminId = null;
+    let facultyId = null;
+    let studentId = null;
+
+    if (demo) {
+      adminId = createUser({
+        role: 'admin',
+        name: 'Campus Administrator',
+        email: DEMO_ACCOUNTS.admin.email,
+        password: DEMO_ACCOUNTS.admin.password,
+        department: 'Chardho LLP · Hindupur Operations',
+      });
+
+      facultyId = createUser({
+        role: 'faculty',
+        name: 'T. Divya',
+        email: DEMO_ACCOUNTS.faculty.email,
+        password: DEMO_ACCOUNTS.faculty.password,
+        department: 'Lead Full-Stack Engineering',
+      });
+
+      studentId = createUser({
+        role: 'student',
+        name: 'Karthik Reddy',
+        email: DEMO_ACCOUNTS.student.email,
+        password: DEMO_ACCOUNTS.student.password,
+        phone: '+919492620142',
+        rollNo: DEMO_ACCOUNTS.student.rollNo,
+        department: 'Full-Stack Web Development',
+      });
+    } else if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+      adminId = createUser({
+        role: 'admin',
+        name: process.env.ADMIN_NAME || 'Campus Administrator',
+        email: process.env.ADMIN_EMAIL,
+        password: process.env.ADMIN_PASSWORD,
+        department: 'Chardho LLP · Hindupur Operations',
+      });
+    }
+
+    seedFaculty(facultyId, 'Lead Full-Stack Engineering');
+    seedAnnouncements(adminId);
+
+    if (demo) {
+      seedEnrollments(studentId);
+      seedCertificates(studentId, adminId);
+      seedFacultyNote(facultyId);
+    }
+
+    return {
+      seeded: true,
+      courses: seedData.courses.length,
+      faculty: seedData.faculty.length,
+      announcements: seedData.announcements.length,
+      adminCreated: Boolean(adminId),
+      demoAccounts: demo ? DEMO_ACCOUNTS : undefined,
+    };
+  });
+}
+
+export default seedDatabase;

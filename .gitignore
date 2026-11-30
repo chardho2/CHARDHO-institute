@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Local runtime data (SQLite database, dev JWT secret)
+server/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Logs / coverage / OS noise
+*.log
+npm-debug.log*
+coverage/
+.DS_Store

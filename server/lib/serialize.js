@@ -1,0 +1,135 @@
+/** Row → public API shapes (camelCase, no secrets). */
+
+export function parseModules(value) {
+  if (Array.isArray(value)) return value;
+  try {
+    const parsed = JSON.parse(value || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function serializeCourse(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    title: row.title,
+    category: row.category,
+    duration: row.duration,
+    instructor: row.instructor,
+    withPlacements: row.with_placements,
+    withoutPlacements: row.without_placements,
+    certPrefix: row.cert_prefix,
+    image: row.image,
+    summary: row.summary,
+    modules: parseModules(row.modules),
+    isPublished: Boolean(row.is_published),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function serializeUser(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    role: row.role,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    rollNo: row.roll_no,
+    department: row.department,
+    isActive: Boolean(row.is_active),
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeFaculty(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    experience: row.experience,
+    skills: row.skills,
+  };
+}
+
+export function serializeAnnouncement(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    tag: row.tag,
+    title: row.title,
+    body: row.body,
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeEnrollment(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    reference: row.id,
+    studentName: row.student_name,
+    phone: row.phone,
+    email: row.email,
+    courseId: row.course_id,
+    courseTitle: row.course_title,
+    track: row.track,
+    amount: row.amount_inr,
+    paymentMethod: row.payment_method,
+    status: row.status,
+    notes: row.notes,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function serializeEnquiry(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    phone: row.phone,
+    email: row.email,
+    course: row.course,
+    message: row.message,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function serializeCertificate(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    credentialId: row.id,
+    studentName: row.student_name,
+    courseId: row.course_id,
+    course: row.course_title,
+    issuedOn: row.issued_on,
+    grade: row.grade,
+    status: row.status,
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeNote(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    facultyUserId: row.faculty_user_id,
+    courseId: row.course_id,
+    title: row.title,
+    body: row.body,
+    isPublished: Boolean(row.is_published),
+    createdAt: row.created_at,
+  };
+}
+
+export function serializeContact(row) {
+  return serializeEnquiry(row);
+}

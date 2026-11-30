@@ -1,0 +1,47 @@
+{
+  "name": "chardho-institute",
+  "version": "1.0.0",
+  "description": "Chardho Aspire Institute website and backend API",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "test": "NODE_ENV=test JWT_SECRET=test-secret-not-for-production DB_PATH=:memory: node --disable-warning=ExperimentalWarning --test tests/api.test.js tests/frontend.test.js",
+    "db:reset": "node --disable-warning=ExperimentalWarning server/scripts/reset-db.js",
+    "extract:seed": "node server/scripts/extract-seed.mjs",
+    "create-admin": "node --disable-warning=ExperimentalWarning server/scripts/create-admin.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chardho2/CHARDHO-institute.git"
+  },
+  "keywords": [
+    "chardho",
+    "institute",
+    "express",
+    "sqlite"
+  ],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/chardho2/CHARDHO-institute/issues"
+  },
+  "homepage": "https://github.com/chardho2/CHARDHO-institute#readme",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "express": "^4.22.3",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "zod": "^4.6.7"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  }
+}

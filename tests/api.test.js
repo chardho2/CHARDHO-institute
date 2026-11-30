@@ -1,0 +1,507 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createApp } from '../server/app.js';
+import { seedDatabase, DEMO_ACCOUNTS } from '../server/seed.js';
+import { closeDatabase } from '../server/db.js';
+
+let server;
+let baseUrl;
+const state = {};
+
+before(async () => {
+  seedDatabase({ force: true });
+  const app = createApp();
+  server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(() => {
+  server?.close();
+  closeDatabase();
+});
+
+async function api(path, { method = 'GET', body, token, raw = false } = {}) {
+  const headers = {};
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (token) headers.authorization = `Bearer ${token}`;
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (raw) return response;
+  let json = null;
+  try {
+    json = await response.json();
+  } catch {
+    /* empty body */
+  }
+  return { status: response.status, body: json };
+}
+
+async function login(role, identifier, password, extra = {}) {
+  const res = await api('/api/auth/login', {
+    method: 'POST',
+    body: { role, identifier, password, ...extra },
+  });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return res.body.data;
+}
+
+// ------------------------------------------------------------------ Public
+test('health endpoint reports a working database', async () => {
+  const res = await api('/api/health');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.status, 'ok');
+  assert.equal(res.body.data.database, 'ok');
+});
+
+test('API index lists resources', async () => {
+  const res = await api('/api');
+  assert.equal(res.status, 200);
+  assert.ok(res.body.data.endpoints.catalog.length >= 4);
+});
+
+test('course catalog is seeded with the site catalog', async () => {
+  const res = await api('/api/courses');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.meta.count, 13);
+  const fs = res.body.data.find((course) => course.id === 'fs-web');
+  assert.ok(fs);
+  assert.equal(fs.withPlacements, 29999);
+  assert.ok(Array.isArray(fs.modules) && fs.modules.length > 0);
+  assert.ok(!('cert_prefix' in fs), 'API should expose camelCase fields only');
+});
+
+test('course catalog can be filtered and searched', async () => {
+  const data = await api('/api/courses?category=Data');
+  assert.ok(data.body.data.length > 0);
+  assert.ok(data.body.data.every((course) => course.category === 'Data'));
+
+  const search = await api('/api/courses?q=cyber');
+  assert.ok(search.body.data.some((course) => course.id === 'cyber-security'));
+});
+
+test('course detail returns 404 for unknown courses', async () => {
+  const res = await api('/api/courses/does-not-exist');
+  assert.equal(res.status, 404);
+  assert.equal(res.body.error.code, 'not_found');
+});
+
+test('faculty directory and announcements are public', async () => {
+  const faculty = await api('/api/faculty');
+  assert.equal(faculty.status, 200);
+  assert.equal(faculty.body.data.length, 9);
+
+  const announcements = await api('/api/announcements');
+  assert.equal(announcements.status, 200);
+  assert.equal(announcements.body.data.length, 3);
+});
+
+test('enrollment validation rejects bad input', async () => {
+  const res = await api('/api/enrollments', {
+    method: 'POST',
+    body: { courseId: 'fs-web', track: 'With Placements', studentName: 'A', phone: '12' },
+  });
+  assert.equal(res.status, 422);
+  assert.equal(res.body.error.code, 'validation_failed');
+});
+
+test('enrollment stores the server-side fee, not a client-supplied amount', async () => {
+  const res = await api('/api/enrollments', {
+    method: 'POST',
+    body: {
+      courseId: 'digital-marketing',
+      track: 'Without Placements',
+      studentName: 'Naveen Kumar M.',
+      phone: '+91 94926 20142',
+      paymentMethod: 'UPI / QR',
+      amount: 1,
+    },
+  });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.data.amount, 7999);
+  assert.equal(res.body.data.status, 'pending');
+  assert.match(res.body.data.reference, /^CHARDHO-ENR-/);
+  state.enrollmentId = res.body.data.id;
+});
+
+test('unknown courses cannot be enrolled into', async () => {
+  const res = await api('/api/enrollments', {
+    method: 'POST',
+    body: {
+      courseId: 'nope',
+      track: 'With Placements',
+      studentName: 'Test User',
+      phone: '+919492620142',
+    },
+  });
+  assert.equal(res.status, 404);
+});
+
+test('counseling enquiries are stored and validated', async () => {
+  const ok = await api('/api/contact', {
+    method: 'POST',
+    body: {
+      name: 'Lakshmi Devi',
+      phone: '+91 94926 20142',
+      course: 'Full-Stack Web Development',
+      message: 'Please share the evening batch timings and fee options.',
+    },
+  });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.data.status, 'new');
+
+  const bad = await api('/api/contact', {
+    method: 'POST',
+    body: { name: 'X', phone: '1', message: 'hi' },
+  });
+  assert.equal(bad.status, 422);
+  state.enquiryId = ok.body.data.id;
+});
+
+test('public certificate verification finds seeded credentials', async () => {
+  const found = await api('/api/certificates/CHARDHO-FS-2026-8841');
+  assert.equal(found.status, 200);
+  assert.equal(found.body.data.verified, true);
+  assert.equal(found.body.data.student, 'Karthik Reddy');
+
+  const missing = await api('/api/certificates/CHARDHO-ZZ-0000-0000');
+  assert.equal(missing.status, 200);
+  assert.equal(missing.body.data.verified, false);
+
+  const viaPost = await api('/api/certificates/verify', {
+    method: 'POST',
+    body: { credentialId: 'chardho-fs-2026-8841' },
+  });
+  assert.equal(viaPost.body.data.verified, true);
+});
+
+// -------------------------------------------------------------------- Auth
+test('student can sign in with a password and read their session', async () => {
+  const data = await login('student', DEMO_ACCOUNTS.student.email, DEMO_ACCOUNTS.student.password);
+  assert.equal(data.user.role, 'student');
+  assert.ok(data.token);
+  assert.ok(data.expiresAt);
+  assert.ok(!JSON.stringify(data).includes('password_hash'));
+  state.studentToken = data.token;
+
+  const me = await api('/api/auth/me', { token: data.token });
+  assert.equal(me.status, 200);
+  assert.equal(me.body.data.user.email, DEMO_ACCOUNTS.student.email);
+});
+
+test('students can sign in with their roll number', async () => {
+  const data = await login('student', DEMO_ACCOUNTS.student.rollNo, DEMO_ACCOUNTS.student.password);
+  assert.equal(data.user.rollNo, DEMO_ACCOUNTS.student.rollNo);
+});
+
+test('wrong passwords and missing tokens are rejected', async () => {
+  const bad = await api('/api/auth/login', {
+    method: 'POST',
+    body: { role: 'student', identifier: DEMO_ACCOUNTS.student.email, password: 'wrong-password' },
+  });
+  assert.equal(bad.status, 401);
+
+  const noToken = await api('/api/auth/me');
+  assert.equal(noToken.status, 401);
+
+  const bogus = await api('/api/auth/me', { token: 'not-a-real-token' });
+  assert.equal(bogus.status, 401);
+});
+
+test('OTP login works in demo mode and rejects wrong codes', async () => {
+  const request = await api('/api/auth/otp/request', {
+    method: 'POST',
+    body: { identifier: DEMO_ACCOUNTS.student.email },
+  });
+  assert.equal(request.status, 200);
+  assert.ok(request.body.data.demoCode);
+
+  const wrong = await api('/api/auth/otp/verify', {
+    method: 'POST',
+    body: { identifier: DEMO_ACCOUNTS.student.email, code: '000000' },
+  });
+  assert.equal(wrong.status, 401);
+
+  const ok = await api('/api/auth/otp/verify', {
+    method: 'POST',
+    body: { identifier: DEMO_ACCOUNTS.student.rollNo, code: request.body.data.demoCode },
+  });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.body.data.token);
+});
+
+test('logout revokes the token immediately', async () => {
+  const data = await login('student', DEMO_ACCOUNTS.student.email, DEMO_ACCOUNTS.student.password);
+  const out = await api('/api/auth/logout', { method: 'POST', token: data.token });
+  assert.equal(out.status, 200);
+  const me = await api('/api/auth/me', { token: data.token });
+  assert.equal(me.status, 401);
+});
+
+// ----------------------------------------------------------------- Student
+test('student dashboard exposes enrollments, certificates and notes', async () => {
+  const res = await api('/api/student/dashboard', { token: state.studentToken });
+  assert.equal(res.status, 200);
+  assert.ok(res.body.data.enrollments.length >= 1);
+  assert.ok(res.body.data.certificates.length >= 1);
+  assert.ok(res.body.data.notes.length >= 1);
+  assert.equal(res.body.data.user.name, 'Karthik Reddy');
+});
+
+test('students can issue a verifiable certificate for a course they are enrolled in', async () => {
+  const issued = await api('/api/student/certificates', {
+    method: 'POST',
+    token: state.studentToken,
+    body: { courseId: 'fs-web', studentName: 'Somebody Else' },
+  });
+  assert.equal(issued.status, 201);
+  assert.equal(issued.body.data.studentName, 'Karthik Reddy', 'name comes from the account');
+  assert.match(issued.body.data.credentialId, /^CHARDHO-FS-2026-\d{4}$/);
+
+  const verified = await api(`/api/certificates/${issued.body.data.credentialId}`);
+  assert.equal(verified.body.data.verified, true);
+
+  const notEnrolled = await api('/api/student/certificates', {
+    method: 'POST',
+    token: state.studentToken,
+    body: { courseId: 'animation-vfx' },
+  });
+  assert.equal(notEnrolled.status, 403);
+});
+
+test('students cannot reach admin or faculty endpoints', async () => {
+  const admin = await api('/api/admin/summary', { token: state.studentToken });
+  assert.equal(admin.status, 403);
+  const faculty = await api('/api/faculty/notes', { token: state.studentToken });
+  assert.equal(faculty.status, 403);
+});
+
+// ----------------------------------------------------------------- Faculty
+test('faculty can sign in, publish a note and view students', async () => {
+  const data = await login('faculty', DEMO_ACCOUNTS.faculty.email, DEMO_ACCOUNTS.faculty.password);
+  assert.equal(data.user.role, 'faculty');
+  state.facultyToken = data.token;
+
+  const published = await api('/api/faculty/notes', {
+    method: 'POST',
+    token: data.token,
+    body: { title: 'Week 9 - Docker & CI/CD', body: 'Lab worksheet attached.', courseId: 'fs-web' },
+  });
+  assert.equal(published.status, 201);
+
+  const notes = await api('/api/faculty/notes', { token: data.token });
+  assert.equal(notes.status, 200);
+  assert.ok(notes.body.data.some((note) => note.title === 'Week 9 - Docker & CI/CD'));
+
+  const students = await api('/api/faculty/students', { token: data.token });
+  assert.equal(students.status, 200);
+  assert.ok(students.body.data.length >= 1);
+
+  const summary = await api('/api/faculty/summary', { token: data.token });
+  assert.equal(summary.status, 200);
+  assert.ok(summary.body.data.students >= 1);
+
+  const admin = await api('/api/admin/summary', { token: data.token });
+  assert.equal(admin.status, 403);
+});
+
+test('faculty note validation and ownership are enforced', async () => {
+  const empty = await api('/api/faculty/notes', {
+    method: 'POST',
+    token: state.facultyToken,
+    body: { title: 'x' },
+  });
+  assert.equal(empty.status, 422);
+
+  const missing = await api('/api/faculty/notes/does-not-exist', {
+    method: 'DELETE',
+    token: state.facultyToken,
+  });
+  assert.equal(missing.status, 404);
+});
+
+// ------------------------------------------------------------------- Admin
+test('admin login requires the correct campus PIN', async () => {
+  const wrongPin = await api('/api/auth/login', {
+    method: 'POST',
+    body: {
+      role: 'admin',
+      identifier: DEMO_ACCOUNTS.admin.email,
+      password: DEMO_ACCOUNTS.admin.password,
+      pin: '0000',
+    },
+  });
+  assert.equal(wrongPin.status, 401);
+  assert.equal(wrongPin.body.error.code, 'pin_required');
+
+  const data = await login('admin', DEMO_ACCOUNTS.admin.email, DEMO_ACCOUNTS.admin.password, {
+    pin: '5152',
+  });
+  assert.equal(data.user.role, 'admin');
+  state.adminToken = data.token;
+});
+
+test('admin summary reports live institute metrics', async () => {
+  const res = await api('/api/admin/summary', { token: state.adminToken });
+  assert.equal(res.status, 200);
+  const summary = res.body.data;
+  assert.equal(summary.courses, 13);
+  assert.ok(summary.enrollments >= 4);
+  assert.ok(summary.revenueInr > 0);
+  assert.ok(Array.isArray(summary.recentEnrollments));
+  assert.equal(summary.newEnquiries, 1);
+});
+
+test('admin can list, filter and verify enrollments', async () => {
+  const list = await api('/api/admin/enrollments?status=pending', { token: state.adminToken });
+  assert.equal(list.status, 200);
+  assert.ok(list.body.data.every((row) => row.status === 'pending'));
+  assert.ok(list.body.meta.total >= 1);
+
+  const patched = await api(`/api/admin/enrollments/${state.enrollmentId}`, {
+    method: 'PATCH',
+    token: state.adminToken,
+    body: { status: 'verified' },
+  });
+  assert.equal(patched.status, 200);
+  assert.equal(patched.body.data.status, 'verified');
+});
+
+test('admin can publish courses and they appear in the public catalog', async () => {
+  const created = await api('/api/admin/courses', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      title: 'Prompt Engineering & GenAI',
+      category: 'Data',
+      duration: '3 Months',
+      instructor: 'T. Divya',
+      withPlacements: 19999,
+      withoutPlacements: 9999,
+      summary: 'Hands-on generative AI program.',
+      modules: ['LLM foundations', 'Prompt patterns'],
+    },
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.data.id, 'prompt-engineering-and-genai');
+  assert.equal(created.body.data.withPlacements, 19999);
+  state.newCourseId = created.body.data.id;
+
+  const catalog = await api('/api/courses');
+  assert.ok(catalog.body.data.some((course) => course.id === state.newCourseId));
+
+  const archived = await api(`/api/admin/courses/${state.newCourseId}`, {
+    method: 'DELETE',
+    token: state.adminToken,
+  });
+  assert.equal(archived.status, 200);
+
+  const afterArchive = await api('/api/courses');
+  assert.ok(!afterArchive.body.data.some((course) => course.id === state.newCourseId));
+});
+
+test('admin course creation validates its input', async () => {
+  const res = await api('/api/admin/courses', {
+    method: 'POST',
+    token: state.adminToken,
+    body: { title: 'No fees given', category: 'Data', instructor: 'Someone' },
+  });
+  assert.equal(res.status, 422);
+});
+
+test('admin can broadcast announcements and triage enquiries', async () => {
+  const announcement = await api('/api/admin/announcements', {
+    method: 'POST',
+    token: state.adminToken,
+    body: { tag: 'Campus Alert', title: 'Lab maintenance on Sunday', body: 'Workstations unavailable 9am–1pm.' },
+  });
+  assert.equal(announcement.status, 201);
+
+  const publicList = await api('/api/announcements');
+  assert.ok(publicList.body.data.some((item) => item.title === 'Lab maintenance on Sunday'));
+
+  const enquiry = await api(`/api/admin/enquiries/${state.enquiryId}`, {
+    method: 'PATCH',
+    token: state.adminToken,
+    body: { status: 'contacted' },
+  });
+  assert.equal(enquiry.status, 200);
+  assert.equal(enquiry.body.data.status, 'contacted');
+});
+
+test('admin-issued certificates are publicly verifiable and can be revoked', async () => {
+  const issued = await api('/api/admin/certificates', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      studentName: 'Priyanka Sharma',
+      courseId: 'data-analytics',
+      grade: 'A+ (96%)',
+      studentEmail: DEMO_ACCOUNTS.student.email,
+    },
+  });
+  assert.equal(issued.status, 201);
+  const id = issued.body.data.credentialId;
+
+  const verified = await api(`/api/certificates/${id}`);
+  assert.equal(verified.body.data.verified, true);
+
+  const revoked = await api(`/api/admin/certificates/${id}/revoke`, {
+    method: 'PATCH',
+    token: state.adminToken,
+  });
+  assert.equal(revoked.status, 200);
+
+  const afterRevoke = await api(`/api/certificates/${id}`);
+  assert.equal(afterRevoke.body.data.verified, false);
+  assert.equal(afterRevoke.body.data.status, 'revoked');
+});
+
+test('admin can list users without leaking password hashes', async () => {
+  const res = await api('/api/admin/users', { token: state.adminToken });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.meta.total, 3);
+  assert.ok(res.body.data.every((user) => !('password_hash' in user)));
+});
+
+// --------------------------------------------------------------- Hardening
+test('malformed JSON and oversized/unknown API routes return JSON errors', async () => {
+  const response = await api('/api/enrollments', {
+    method: 'POST',
+    body: undefined,
+    token: undefined,
+  });
+  assert.equal(response.status, 422); // empty body fails validation cleanly
+
+  const unknown = await api('/api/nope');
+  assert.equal(unknown.status, 404);
+  assert.equal(unknown.body.error.code, 'not_found');
+
+  const badJson = await fetch(`${baseUrl}/api/contact`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{not json}',
+  });
+  assert.equal(badJson.status, 400);
+  const parsed = await badJson.json();
+  assert.equal(parsed.error.code, 'invalid_json');
+});
+
+test('static site and its assets are served by the API server', async () => {
+  const home = await fetch(`${baseUrl}/`);
+  assert.equal(home.status, 200);
+  const html = await home.text();
+  assert.match(html, /Chardho Aspire Institute/);
+  assert.ok(html.includes('js/chardho-api.js'), 'index page should load the API client');
+
+  const image = await fetch(`${baseUrl}/logo.png`);
+  assert.equal(image.status, 200);
+  assert.match(image.headers.get('content-type') || '', /image\/png/);
+
+  const client = await fetch(`${baseUrl}/js/chardho-api.js`);
+  assert.equal(client.status, 200);
+});

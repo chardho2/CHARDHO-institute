@@ -1,0 +1,420 @@
+import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { all, get, run } from '../db.js';
+import { ApiError } from '../lib/errors.js';
+import { validate } from '../middleware/validate.js';
+import { authenticate, requireRole } from '../middleware/auth.js';
+import { credentialId } from '../lib/ids.js';
+import {
+  serializeAnnouncement,
+  serializeCertificate,
+  serializeCourse,
+  serializeEnrollment,
+  serializeEnquiry,
+  serializeUser,
+} from '../lib/serialize.js';
+
+const router = Router();
+router.use(authenticate, requireRole('admin'));
+
+const paginationSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+const enrollmentQuerySchema = paginationSchema.extend({
+  status: z.enum(['pending', 'verified', 'cancelled']).optional(),
+  q: z.string().trim().max(120).optional(),
+});
+
+const courseInputSchema = z.object({
+  title: z.string().trim().min(2).max(160),
+  category: z.string().trim().min(2).max(60),
+  duration: z.string().trim().min(1).max(60).default('6 Months'),
+  instructor: z.string().trim().min(2).max(120),
+  withPlacements: z.coerce.number().int().min(0).max(10_000_000),
+  withoutPlacements: z.coerce.number().int().min(0).max(10_000_000),
+  certPrefix: z
+    .string()
+    .trim()
+    .regex(/^CHARDHO-[A-Z0-9]{1,8}(-\d{4})?$/, 'Use a prefix like CHARDHO-NEW-2026')
+    .optional(),
+  image: z.string().trim().max(200).default('logo.png'),
+  summary: z.string().trim().max(2000).default(''),
+  modules: z.array(z.string().trim().max(200)).max(60).default([]),
+  isPublished: z.boolean().default(true),
+});
+
+const coursePatchSchema = courseInputSchema.partial();
+
+const announcementSchema = z.object({
+  tag: z.string().trim().min(2).max(40).default('Campus Alert'),
+  title: z.string().trim().min(3).max(160),
+  body: z.string().trim().min(3).max(2000),
+});
+
+const statusPatchSchema = z.object({
+  status: z.enum(['pending', 'verified', 'cancelled']),
+  notes: z.string().trim().max(500).optional(),
+});
+
+const enquiryPatchSchema = z.object({
+  status: z.enum(['new', 'contacted', 'closed']),
+});
+
+const issueCertificateSchema = z.object({
+  studentName: z.string().trim().min(2).max(120),
+  courseId: z.string().trim().min(1).max(64),
+  grade: z.string().trim().max(60).default('A+ (Distinction)'),
+  studentEmail: z.string().trim().email().max(160).optional(),
+});
+
+const userPatchSchema = z.object({
+  isActive: z.boolean(),
+});
+
+function slugify(title) {
+  return title
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60) || 'course';
+}
+
+function uniqueCourseId(title) {
+  const base = slugify(title);
+  let candidate = base;
+  let counter = 2;
+  while (get('SELECT 1 AS ok FROM courses WHERE id = ?', candidate)) {
+    candidate = `${base}-${counter}`;
+    counter += 1;
+  }
+  return candidate;
+}
+
+// ------------------------------------------------------------------ Summary
+router.get('/summary', (_req, res) => {
+  const count = (sql, ...params) => get(sql, ...params).count;
+  const courseCount = count('SELECT COUNT(*) AS count FROM courses WHERE is_published = 1');
+  const enrollmentCount = count('SELECT COUNT(*) AS count FROM enrollments');
+  const verifiedEnrollments = count("SELECT COUNT(*) AS count FROM enrollments WHERE status = 'verified'");
+  const pendingEnrollments = count("SELECT COUNT(*) AS count FROM enrollments WHERE status = 'pending'");
+  const placementCount = count(
+    "SELECT COUNT(*) AS count FROM enrollments WHERE status = 'verified' AND track = 'With Placements'",
+  );
+  const activeCertificates = count("SELECT COUNT(*) AS count FROM certificates WHERE status = 'active'");
+  const newEnquiries = count("SELECT COUNT(*) AS count FROM enquiries WHERE status = 'new'");
+  const revenue = get(
+    "SELECT COALESCE(SUM(amount_inr), 0) AS total FROM enrollments WHERE status = 'verified'",
+  ).total;
+
+  const recent = all('SELECT * FROM enrollments ORDER BY created_at DESC LIMIT 5');
+
+  res.json({
+    data: {
+      courses: courseCount,
+      enrollments: enrollmentCount,
+      verifiedEnrollments,
+      pendingEnrollments,
+      placementRatio: verifiedEnrollments
+        ? Math.round((placementCount / verifiedEnrollments) * 100)
+        : 0,
+      activeCertificates,
+      newEnquiries,
+      revenueInr: revenue,
+      recentEnrollments: recent.map(serializeEnrollment),
+    },
+  });
+});
+
+// -------------------------------------------------------------- Enrollments
+router.get('/enrollments', validate({ query: enrollmentQuerySchema }), (req, res) => {
+  const { limit, offset, status, q } = req.query;
+  const conditions = [];
+  const params = [];
+  if (status) {
+    conditions.push('status = ?');
+    params.push(status);
+  }
+  if (q) {
+    conditions.push('(student_name LIKE ? OR phone LIKE ? OR id LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const total = get(`SELECT COUNT(*) AS count FROM enrollments ${where}`, ...params).count;
+  const rows = all(
+    `SELECT * FROM enrollments ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+    ...params,
+    limit,
+    offset,
+  );
+  res.json({
+    data: rows.map(serializeEnrollment),
+    meta: { total, limit, offset },
+  });
+});
+
+router.patch(
+  '/enrollments/:id',
+  validate({ body: statusPatchSchema }),
+  (req, res) => {
+    const row = get('SELECT * FROM enrollments WHERE id = ?', req.params.id);
+    if (!row) throw ApiError.notFound('Enrollment not found');
+    run(
+      'UPDATE enrollments SET status = ?, notes = COALESCE(?, notes), updated_at = ? WHERE id = ?',
+      req.body.status,
+      req.body.notes ?? null,
+      new Date().toISOString(),
+      row.id,
+    );
+    res.json({ data: serializeEnrollment(get('SELECT * FROM enrollments WHERE id = ?', row.id)) });
+  },
+);
+
+// ---------------------------------------------------------------- Enquiries
+router.get('/enquiries', validate({ query: paginationSchema }), (req, res) => {
+  const { limit, offset } = req.query;
+  const total = get('SELECT COUNT(*) AS count FROM enquiries').count;
+  const rows = all(
+    'SELECT * FROM enquiries ORDER BY created_at DESC LIMIT ? OFFSET ?',
+    limit,
+    offset,
+  );
+  res.json({ data: rows.map(serializeEnquiry), meta: { total, limit, offset } });
+});
+
+router.patch(
+  '/enquiries/:id',
+  validate({ body: enquiryPatchSchema }),
+  (req, res) => {
+    const row = get('SELECT * FROM enquiries WHERE id = ?', req.params.id);
+    if (!row) throw ApiError.notFound('Enquiry not found');
+    run(
+      'UPDATE enquiries SET status = ?, updated_at = ? WHERE id = ?',
+      req.body.status,
+      new Date().toISOString(),
+      row.id,
+    );
+    res.json({ data: serializeEnquiry(get('SELECT * FROM enquiries WHERE id = ?', row.id)) });
+  },
+);
+
+// ------------------------------------------------------------------- Courses
+router.get('/courses', (_req, res) => {
+  const rows = all('SELECT * FROM courses ORDER BY sort_order, title');
+  res.json({ data: rows.map(serializeCourse), meta: { count: rows.length } });
+});
+
+router.post('/courses', validate({ body: courseInputSchema }), (req, res) => {
+  const body = req.body;
+  const id = uniqueCourseId(body.title);
+  const timestamp = new Date().toISOString();
+  const certPrefix = body.certPrefix || `CHARDHO-${slugify(body.title)
+    .split('-')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 3)
+    .toUpperCase()}-2026`;
+  run(
+    `INSERT INTO courses (id, title, category, duration, instructor, with_placements, without_placements,
+                          cert_prefix, image, summary, modules, is_published, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    body.title,
+    body.category,
+    body.duration,
+    body.instructor,
+    body.withPlacements,
+    body.withoutPlacements,
+    certPrefix,
+    body.image,
+    body.summary,
+    JSON.stringify(body.modules),
+    body.isPublished ? 1 : 0,
+    0,
+    timestamp,
+    timestamp,
+  );
+  res.status(201).json({
+    data: serializeCourse(get('SELECT * FROM courses WHERE id = ?', id)),
+    message: `"${body.title}" is now live in the catalog.`,
+  });
+});
+
+router.patch('/courses/:id', validate({ body: coursePatchSchema }), (req, res) => {
+  const existing = get('SELECT * FROM courses WHERE id = ?', req.params.id);
+  if (!existing) throw ApiError.notFound('Course not found');
+  const body = req.body;
+  const columnFor = {
+    title: 'title',
+    category: 'category',
+    duration: 'duration',
+    instructor: 'instructor',
+    withPlacements: 'with_placements',
+    withoutPlacements: 'without_placements',
+    certPrefix: 'cert_prefix',
+    image: 'image',
+    summary: 'summary',
+    isPublished: 'is_published',
+  };
+  const sets = [];
+  const params = [];
+  for (const [key, column] of Object.entries(columnFor)) {
+    if (body[key] !== undefined) {
+      sets.push(`${column} = ?`);
+      params.push(typeof body[key] === 'boolean' ? Number(body[key]) : body[key]);
+    }
+  }
+  if (body.modules !== undefined) {
+    sets.push('modules = ?');
+    params.push(JSON.stringify(body.modules));
+  }
+  if (!sets.length) throw ApiError.badRequest('Nothing to update');
+  sets.push('updated_at = ?');
+  params.push(new Date().toISOString(), req.params.id);
+  run(`UPDATE courses SET ${sets.join(', ')} WHERE id = ?`, ...params);
+  res.json({ data: serializeCourse(get('SELECT * FROM courses WHERE id = ?', req.params.id)) });
+});
+
+/** Courses are archived, never hard-deleted, to keep enrollment history intact. */
+router.delete('/courses/:id', (req, res) => {
+  const existing = get('SELECT * FROM courses WHERE id = ?', req.params.id);
+  if (!existing) throw ApiError.notFound('Course not found');
+  run(
+    'UPDATE courses SET is_published = 0, updated_at = ? WHERE id = ?',
+    new Date().toISOString(),
+    existing.id,
+  );
+  res.json({ data: { archived: true, id: existing.id } });
+});
+
+// ------------------------------------------------------------- Announcements
+router.get('/announcements', (_req, res) => {
+  const rows = all('SELECT * FROM announcements ORDER BY created_at DESC LIMIT 100');
+  res.json({ data: rows.map(serializeAnnouncement) });
+});
+
+router.post('/announcements', validate({ body: announcementSchema }), (req, res) => {
+  const { tag, title, body } = req.body;
+  const id = randomUUID();
+  run(
+    `INSERT INTO announcements (id, tag, title, body, is_published, created_by, created_at)
+     VALUES (?, ?, ?, ?, 1, ?, ?)`,
+    id,
+    tag,
+    title,
+    body,
+    req.user.id,
+    new Date().toISOString(),
+  );
+  res.status(201).json({
+    data: serializeAnnouncement(get('SELECT * FROM announcements WHERE id = ?', id)),
+    message: 'Announcement broadcast to the home noticeboard.',
+  });
+});
+
+router.delete('/announcements/:id', (req, res) => {
+  const row = get('SELECT * FROM announcements WHERE id = ?', req.params.id);
+  if (!row) throw ApiError.notFound('Announcement not found');
+  run('UPDATE announcements SET is_published = 0 WHERE id = ?', row.id);
+  res.json({ data: { archived: true, id: row.id } });
+});
+
+// -------------------------------------------------------------- Certificates
+router.get('/certificates', validate({ query: paginationSchema }), (req, res) => {
+  const { limit, offset } = req.query;
+  const total = get('SELECT COUNT(*) AS count FROM certificates').count;
+  const rows = all(
+    'SELECT * FROM certificates ORDER BY created_at DESC LIMIT ? OFFSET ?',
+    limit,
+    offset,
+  );
+  res.json({ data: rows.map(serializeCertificate), meta: { total, limit, offset } });
+});
+
+router.post('/certificates', validate({ body: issueCertificateSchema }), (req, res) => {
+  const { studentName, courseId, grade, studentEmail } = req.body;
+  const course = get('SELECT * FROM courses WHERE id = ?', courseId);
+  if (!course) throw ApiError.notFound('Course not found');
+
+  let ownerId = null;
+  if (studentEmail) {
+    const student = get(
+      "SELECT id FROM users WHERE email = ? COLLATE NOCASE AND role = 'student'",
+      studentEmail,
+    );
+    if (student) ownerId = student.id;
+  }
+
+  let id = credentialId(course.cert_prefix);
+  for (let i = 0; i < 8 && get('SELECT 1 AS ok FROM certificates WHERE id = ?', id); i += 1) {
+    id = credentialId(course.cert_prefix);
+  }
+  if (get('SELECT 1 AS ok FROM certificates WHERE id = ?', id)) {
+    throw ApiError.conflict('Could not allocate a credential ID. Please retry.');
+  }
+
+  const issuedOn = new Date().toLocaleDateString('en-IN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+  run(
+    `INSERT INTO certificates (id, user_id, student_name, course_id, course_title, issued_on, grade, status, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+    id,
+    ownerId,
+    studentName,
+    course.id,
+    course.title,
+    issuedOn,
+    grade,
+    req.user.id,
+    new Date().toISOString(),
+  );
+  res.status(201).json({
+    data: serializeCertificate(get('SELECT * FROM certificates WHERE id = ?', id)),
+    message: `Issued credential ${id} for ${studentName}.`,
+  });
+});
+
+router.patch('/certificates/:id/revoke', (req, res) => {
+  const row = get('SELECT * FROM certificates WHERE id = ?', req.params.id.toUpperCase());
+  if (!row) throw ApiError.notFound('Certificate not found');
+  run("UPDATE certificates SET status = 'revoked' WHERE id = ?", row.id);
+  res.json({ data: serializeCertificate(get('SELECT * FROM certificates WHERE id = ?', row.id)) });
+});
+
+// --------------------------------------------------------------------- Users
+router.get('/users', validate({ query: paginationSchema }), (req, res) => {
+  const { limit, offset } = req.query;
+  const total = get('SELECT COUNT(*) AS count FROM users').count;
+  const rows = all(
+    'SELECT * FROM users ORDER BY created_at DESC LIMIT ? OFFSET ?',
+    limit,
+    offset,
+  );
+  res.json({ data: rows.map(serializeUser), meta: { total, limit, offset } });
+});
+
+router.patch('/users/:id', validate({ body: userPatchSchema }), (req, res) => {
+  const user = get('SELECT * FROM users WHERE id = ?', req.params.id);
+  if (!user) throw ApiError.notFound('User not found');
+  if (user.id === req.user.id && !req.body.isActive) {
+    throw ApiError.badRequest('You cannot deactivate your own account');
+  }
+  run(
+    'UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?',
+    req.body.isActive ? 1 : 0,
+    new Date().toISOString(),
+    user.id,
+  );
+  if (!req.body.isActive) {
+    run('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', new Date().toISOString(), user.id);
+  }
+  res.json({ data: serializeUser(get('SELECT * FROM users WHERE id = ?', user.id)) });
+});
+
+export default router;

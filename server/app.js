@@ -1,0 +1,152 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import config from './config.js';
+import { get } from './db.js';
+import { globalLimiter } from './middleware/rate-limit.js';
+import { apiNotFound, errorHandler } from './middleware/error.js';
+import publicRoutes from './routes/public.js';
+import authRoutes from './routes/auth.js';
+import studentRoutes from './routes/student.js';
+import facultyRoutes from './routes/faculty.js';
+import adminRoutes from './routes/admin.js';
+
+const pkg = JSON.parse(readFileSync(resolve(config.repoRoot, 'package.json'), 'utf8'));
+
+export function createApp() {
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', config.trustProxy);
+
+  // The site loads Tailwind, Font Awesome, Google Fonts and jsPDF from CDNs and
+  // uses inline handlers, so a strict CSP here would break the existing pages.
+  // Framing is allowed so the app can also run inside hosted preview panels;
+  // re-enable frameguard if clickjacking protection is required. Other helmet
+  // protections stay on; tighten CSP/framing at the reverse proxy if needed.
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginEmbedderPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      frameguard: false,
+    }),
+  );
+
+  if (config.corsOrigins.length) {
+    app.use(
+      cors({
+        origin: config.corsOrigins,
+        methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Authorization'],
+        maxAge: 600,
+      }),
+    );
+  }
+
+  app.use(express.json({ limit: config.bodyLimit }));
+
+  if (!config.isTest) {
+    app.use((req, res, next) => {
+      const startedAt = process.hrtime.bigint();
+      req.log = { warn: (message) => console.warn(`[api] ${message}`) };
+      res.on('finish', () => {
+        const ms = Number(process.hrtime.bigint() - startedAt) / 1e6;
+        if (req.originalUrl.startsWith('/api')) {
+          console.log(
+            `${req.method} ${req.originalUrl} ${res.statusCode} ${ms.toFixed(1)}ms`,
+          );
+        }
+      });
+      next();
+    });
+  }
+
+  // ------------------------------------------------------------------- API
+  app.use('/api', globalLimiter);
+
+  app.get('/api', (_req, res) => {
+    res.json({
+      data: {
+        name: 'Chardho Aspire Institute API',
+        version: pkg.version,
+        status: 'ok',
+        endpoints: {
+          catalog: ['GET /api/courses', 'GET /api/courses/:id', 'GET /api/faculty', 'GET /api/announcements'],
+          public: [
+            'POST /api/enrollments',
+            'POST /api/contact',
+            'GET /api/certificates/:credentialId',
+            'POST /api/certificates/verify',
+          ],
+          auth: ['POST /api/auth/login', 'POST /api/auth/otp/request', 'POST /api/auth/otp/verify', 'GET /api/auth/me', 'POST /api/auth/logout'],
+          student: ['GET /api/student/dashboard', 'GET /api/student/enrollments', 'GET /api/student/notes', 'GET /api/student/certificates', 'POST /api/student/certificates'],
+          faculty: ['GET /api/faculty/profile', 'GET /api/faculty/summary', 'GET /api/faculty/notes', 'POST /api/faculty/notes', 'GET /api/faculty/students'],
+          admin: [
+            'GET /api/admin/summary',
+            'GET /api/admin/enrollments',
+            'PATCH /api/admin/enrollments/:id',
+            'GET /api/admin/enquiries',
+            'POST /api/admin/courses',
+            'PATCH /api/admin/courses/:id',
+            'DELETE /api/admin/courses/:id',
+            'POST /api/admin/announcements',
+            'POST /api/admin/certificates',
+            'GET /api/admin/users',
+          ],
+        },
+      },
+    });
+  });
+
+  app.get('/api/health', (_req, res) => {
+    const databaseOk = get('SELECT 1 AS ok')?.ok === 1;
+    res.status(databaseOk ? 200 : 503).json({
+      data: {
+        status: databaseOk ? 'ok' : 'degraded',
+        database: databaseOk ? 'ok' : 'unavailable',
+        uptimeSeconds: Math.round(process.uptime()),
+        version: pkg.version,
+        env: config.nodeEnv,
+      },
+    });
+  });
+
+  // Public catalog first: the faculty/student/admin routers apply auth to
+  // every path they own, so they must only receive their own sub-paths.
+  app.use('/api/auth', authRoutes);
+  app.use('/api', publicRoutes);
+  app.use('/api/student', studentRoutes);
+  app.use('/api/faculty', facultyRoutes);
+  app.use('/api/admin', adminRoutes);
+
+  app.use('/api', apiNotFound);
+
+  // ---------------------------------------------------------------- Static site
+  const sendIndex = (_req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(resolve(config.staticDir, 'index1.html'));
+  };
+  app.get(['/', '/index.html', '/index1.html'], sendIndex);
+
+  app.use('/js', express.static(resolve(config.staticDir, 'js'), { maxAge: '1h' }));
+
+  // Root-level images used by the catalog and certificate preview.
+  app.get(/^\/([A-Za-z0-9._-]+\.(?:png|jpe?g|webp|svg|ico|gif))$/, (req, res, next) => {
+    res.sendFile(resolve(config.staticDir, req.params[0]), (err) => {
+      if (err) next();
+    });
+  });
+
+  app.use((req, res) => {
+    res.status(404).type('text/plain').send(`Not found: ${req.method} ${req.originalUrl}`);
+  });
+
+  app.use(errorHandler);
+
+  return app;
+}
+
+export default createApp;

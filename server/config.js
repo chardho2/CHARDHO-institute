@@ -1,0 +1,110 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
+
+const serverDir = dirname(fileURLToPath(import.meta.url));
+export const repoRoot = resolve(serverDir, '..');
+
+// Load a local .env if present (Node's built-in loader, no dotenv dependency).
+const envFile = resolve(repoRoot, '.env');
+if (existsSync(envFile)) {
+  try {
+    process.loadEnvFile(envFile);
+  } catch (err) {
+    console.warn(`[config] Could not read ${envFile}: ${err.message}`);
+  }
+}
+
+const nodeEnv = process.env.NODE_ENV || 'development';
+const isProduction = nodeEnv === 'production';
+const isTest = nodeEnv === 'test';
+
+const bool = (value, fallback) => {
+  if (value === undefined) return fallback;
+  return ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
+};
+const int = (value, fallback) => {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+const dataDir = resolve(serverDir, 'data');
+
+/**
+ * Resolve the JWT signing secret.
+ * In production a strong secret is mandatory: we refuse to boot with the
+ * default. In development we generate one once and persist it (0600) so that
+ * sessions survive a restart.
+ */
+function resolveJwtSecret() {
+  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 16) {
+    return process.env.JWT_SECRET;
+  }
+  if (isProduction) {
+    throw new Error(
+      'JWT_SECRET must be set to a value of at least 16 characters in production.',
+    );
+  }
+  mkdirSync(dataDir, { recursive: true });
+  const secretFile = resolve(dataDir, '.jwt-secret');
+  if (existsSync(secretFile)) {
+    const stored = readFileSync(secretFile, 'utf8').trim();
+    if (stored.length >= 16) return stored;
+  }
+  const generated = randomBytes(48).toString('hex');
+  writeFileSync(secretFile, generated, { mode: 0o600 });
+  try {
+    chmodSync(secretFile, 0o600);
+  } catch {
+    /* best effort on platforms without POSIX modes */
+  }
+  console.warn('[config] Generated a development JWT secret at server/data/.jwt-secret');
+  return generated;
+}
+
+const dbPath = process.env.DB_PATH || resolve(dataDir, 'chardho.db');
+
+export const config = Object.freeze({
+  nodeEnv,
+  isProduction,
+  isTest,
+  port: int(process.env.PORT, 3000),
+  host: process.env.HOST || '0.0.0.0',
+  trustProxy: int(process.env.TRUST_PROXY, 1),
+
+  dbPath,
+  repoRoot,
+  staticDir: repoRoot,
+
+  jwtSecret: resolveJwtSecret(),
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '12h',
+  jwtIssuer: 'chardho-api',
+  jwtAudience: 'chardho-portal',
+
+  // The campus PIN shown in the existing admin login form.
+  adminPin: process.env.ADMIN_PIN || '5152',
+
+  // Demo mode keeps the institute's published demo credentials working and
+  // returns OTPs in the API response instead of sending SMS.
+  demoMode: bool(process.env.DEMO_MODE, !isProduction),
+  demoOtp: process.env.DEMO_OTP || '515201',
+
+  corsOrigins: (process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+
+  bodyLimit: process.env.BODY_LIMIT || '100kb',
+
+  rateLimits: {
+    globalWindowMs: int(process.env.RATE_GLOBAL_WINDOW_MS, 15 * 60 * 1000),
+    globalMax: int(process.env.RATE_GLOBAL_MAX, 600),
+    authWindowMs: int(process.env.RATE_AUTH_WINDOW_MS, 15 * 60 * 1000),
+    authMax: int(process.env.RATE_AUTH_MAX, 12),
+    writeWindowMs: int(process.env.RATE_WRITE_WINDOW_MS, 60 * 60 * 1000),
+    writeMax: int(process.env.RATE_WRITE_MAX, 30),
+  },
+});
+
+export default config;
