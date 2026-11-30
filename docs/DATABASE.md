@@ -1,0 +1,323 @@
+# Database
+
+The institute's data lives in a single **SQLite** database, created and managed
+by the backend itself. There is no separate database server to install, no
+connection string to configure, and no seed script to remember to run: the first
+time the API boots it creates `server/data/chardho.db`, applies the schema and
+seeds the catalog plus demo accounts.
+
+| | |
+| --- | --- |
+| Engine | SQLite (`node:sqlite`, built into Node 22) |
+| File | `server/data/chardho.db` (set `DB_PATH` to move it) |
+| Schema | [`server/schema.sql`](../server/schema.sql) — applied idempotently at boot |
+| Mode | WAL journal, `foreign_keys = ON`, synchronous NORMAL |
+| Tables | 10 |
+| Access | Prepared statements only, through `server/db.js` |
+
+The file, its `-wal`/`-shm` companions, and the development JWT secret are
+git-ignored — the database is runtime state, not source code.
+
+---
+
+## Why SQLite
+
+- **Zero operations.** The same `npm start` works on a laptop, a VPS or a PaaS
+  with a persistent disk; there is no managed database to provision or pay for.
+- **Real transactions and constraints.** Foreign keys, CHECK constraints,
+  unique indexes and `BEGIN IMMEDIATE` transactions behave the same as in a
+  server database.
+- **Enough for one campus site.** This workload is small (hundreds of rows) and
+  read-heavy. SQLite handles it far beyond the institute's scale.
+
+Move to PostgreSQL when you need multiple app instances, point-in-time recovery,
+or analytics replicas. The API surface is unchanged: only `server/db.js` and the
+SQL dialect need work. See [Switching engines](#switching-engines).
+
+---
+
+## Entity relationships
+
+```mermaid
+erDiagram
+  users {
+    TEXT id PK
+    TEXT role "student | faculty | admin"
+    TEXT name
+    TEXT email UK
+    TEXT roll_no UK
+    TEXT password_hash "bcrypt"
+    INTEGER is_active
+  }
+  sessions {
+    TEXT id PK "JWT jti"
+    TEXT user_id FK
+    TEXT expires_at
+    TEXT revoked_at
+  }
+  otp_codes {
+    INTEGER id PK
+    TEXT user_id FK
+    TEXT code_hash "HMAC-SHA256"
+    TEXT expires_at
+    TEXT consumed_at
+    INTEGER attempts
+  }
+  courses {
+    TEXT id PK "slug"
+    TEXT title
+    TEXT category
+    INTEGER with_placements "INR"
+    INTEGER without_placements "INR"
+    TEXT cert_prefix
+    TEXT modules "JSON array"
+    INTEGER is_published
+  }
+  faculty {
+    TEXT id PK
+    TEXT user_id FK "nullable"
+    TEXT name
+    TEXT role
+    TEXT skills
+  }
+  announcements {
+    TEXT id PK
+    TEXT tag
+    TEXT title
+    TEXT body
+    INTEGER is_published
+  }
+  enrollments {
+    TEXT id PK "CHARDHO-ENR-..."
+    TEXT user_id FK "nullable"
+    TEXT course_id FK
+    TEXT track
+    INTEGER amount_inr
+    TEXT status "pending | verified | cancelled"
+  }
+  enquiries {
+    TEXT id PK "CHARDHO-ENQ-..."
+    TEXT name
+    TEXT phone
+    TEXT message
+    TEXT status "new | contacted | closed"
+  }
+  certificates {
+    TEXT id PK "CHARDHO-XX-YYYY-NNNN"
+    TEXT user_id FK "nullable"
+    TEXT course_id FK
+    TEXT status "active | revoked"
+  }
+  faculty_notes {
+    TEXT id PK
+    TEXT faculty_user_id FK
+    TEXT course_id FK "nullable"
+    TEXT title
+    TEXT body
+    INTEGER is_published
+  }
+
+  users ||--o{ sessions : "signs in"
+  users ||--o{ otp_codes : "requests"
+  users ||--o{ enrollments : "studies"
+  users ||--o{ certificates : "earns"
+  users ||--o{ faculty_notes : "authors"
+  users ||--o| faculty : "directory profile"
+  users ||--o{ announcements : "publishes"
+  courses ||--o{ enrollments : "receives"
+  courses ||--o{ certificates : "backs"
+  courses ||--o{ faculty_notes : "covers"
+```
+
+`faculty` rows are linked to a login through `faculty.user_id` (nullable, so the
+public directory can list mentors who have no account). There is no
+`course_id → faculty` foreign key: a mentor's courses are matched on
+`courses.instructor = users.name`, mirroring how the original page attributes
+programs.
+
+---
+
+## Tables
+
+| Table | Holds | Notes |
+| --- | --- | --- |
+| `users` | Students, faculty and administrators | `email` unique (case-insensitive); `roll_no` unique; bcrypt `password_hash`; never exposed by the API |
+| `sessions` | One row per issued JWT | `id` is the token's `jti`; row presence = live session; logout sets `revoked_at` |
+| `otp_codes` | Hashed login OTPs | HMAC-SHA256 hash, 10-minute expiry, 5 attempts, consumed on success |
+| `courses` | Catalog | Fee pairs in whole rupees; `modules` is a JSON array; archived via `is_published = 0` |
+| `faculty` | Public mentor directory | `experience`/`skills` are display strings |
+| `announcements` | Home-page notices | Archived instead of deleted |
+| `enrollments` | Seat reservations | Fee snapshot (`amount_inr`) and `course_title` at booking time; `user_id` linked when known |
+| `enquiries` | Contact-form requests | Triaged `new → contacted → closed` |
+| `certificates` | Credential register | Primary key **is** the public credential ID; `revoked` status makes verification fail |
+| `faculty_notes` | Study material | Visible to students enrolled in `course_id` (or all, when null) |
+
+### Constraints worth knowing
+
+- `enrollments.status` and `certificates.status` are constrained by `CHECK`;
+  anything else is rejected by the database as well as by Zod.
+- `enrollments.course_id` and `certificates.course_id` reference `courses`, so a
+  course with history can never be hard-deleted — the API archives it instead.
+- Deleting a user cascades to `sessions`, `otp_codes` and `faculty_notes`; their
+  enrollments and certificates are kept (`ON DELETE SET NULL`) so institute
+  records survive staff or student removal.
+- Money is an integer number of rupees (`amount_inr`) — no floating point fees.
+
+### Indexes
+
+Beyond the primary keys and uniques: `courses(category, is_published)`,
+`enrollments(course_id)`, `enrollments(created_at DESC)`,
+`enrollments(user_id)`, `enquiries(created_at DESC)`,
+`certificates(user_id)`, `sessions(user_id)`, `otp_codes(user_id, purpose)`,
+`faculty_notes(faculty_user_id, created_at DESC)`.
+
+### Conventions
+
+- Timestamps are ISO-8601 UTC strings (`2026-11-30T09:45:55.475Z`), sortable as text.
+- Display dates (`issued_on`) are stored as the human string shown on the certificate.
+- Public reference IDs are readable: `CHARDHO-ENR-XXXXXXXX`, `CHARDHO-ENQ-XXXXXXXX`,
+  `CHARDHO-<PREFIX>-<4 digits>` for credentials.
+- "Delete" means archive/unpublish wherever history matters.
+
+---
+
+## Seeding
+
+| Command | What it does |
+| --- | --- |
+| `npm start` | Creates the schema and, **only on an empty database**, seeds 13 courses, 9 mentors, 3 announcements, demo accounts, 3 enrollments and 2 certificates |
+| `npm run seed:demo` | Adds a realistic cohort: 5 more students, 10 enrollments across categories, 3 certificates, 3 enquiries, 2 faculty notes. Idempotent. Demo mode only |
+| `npm run db:reset` | Drops the file and re-seeds from scratch (refuses in production) |
+
+Demo students added by `seed:demo` use `student123`, e.g.
+`anusha.reddy@chardho.com`. In production (`DEMO_MODE=false`) no demo accounts or
+demo records are created at all.
+
+---
+
+## Inspecting the data
+
+```bash
+npm run db:stats
+```
+
+```
+Engine        SQLite 3.49.x (node:sqlite)
+File          /srv/chardho/server/data/chardho.db
+Size          168.0 KB
+Mode          development · journal=wal · foreign_keys=on
+Integrity     ok
+
+TABLE              ROWS
+courses              13
+enrollments          13
+...
+```
+
+Or query it directly:
+
+```bash
+sqlite3 server/data/chardho.db
+sqlite> .tables
+sqlite> .schema enrollments
+sqlite> SELECT id, student_name, course_title, status FROM enrollments ORDER BY created_at DESC LIMIT 5;
+sqlite> .quit
+```
+
+Administrators can also read a read-only inventory over HTTP:
+
+```bash
+GET /api/admin/database      # requires an admin Bearer token
+{
+  "data": {
+    "engine": "sqlite",
+    "version": "3.49.1",
+    "path": "server/data/chardho.db",
+    "sizeBytes": 172032,
+    "tables": { "users": 8, "courses": 13, "enrollments": 13, "...": 0 }
+  }
+}
+```
+
+---
+
+## Backup and restore
+
+SQLite's online backup API is the safe way to copy a live database:
+
+```bash
+sqlite3 server/data/chardho.db ".backup '/backups/chardho-$(date +%F).db'"
+```
+
+Or stop the process and copy `chardho.db` (plus `-wal` if present). Restore by
+placing the file at `DB_PATH` and starting the app.
+
+Suggested policy for the campus: nightly `.backup` to off-box storage, keep 30
+daily and 12 monthly copies, and test a restore each term.
+
+---
+
+## Common queries
+
+```sql
+-- Revenue by program (verified enrollments only)
+SELECT course_title, COUNT(*) AS seats, SUM(amount_inr) AS revenue_inr
+FROM enrollments WHERE status = 'verified'
+GROUP BY course_title ORDER BY revenue_inr DESC;
+
+-- Placement-track share of verified seats
+SELECT ROUND(100.0 * SUM(track = 'With Placements') / COUNT(*), 1) AS placement_pct
+FROM enrollments WHERE status = 'verified';
+
+-- Students per mentor's course (name-based attribution)
+SELECT c.instructor, c.title, COUNT(e.id) AS students
+FROM courses c LEFT JOIN enrollments e ON e.course_id = c.id
+GROUP BY c.id ORDER BY students DESC;
+
+-- Enquiries awaiting a callback
+SELECT id, name, phone, course, created_at
+FROM enquiries WHERE status = 'new' ORDER BY created_at;
+
+-- Credential lookup as used by the public verification page
+SELECT student_name, course_title, issued_on, grade, status
+FROM certificates WHERE id = 'CHARDHO-FS-2026-8841';
+```
+
+---
+
+## Privacy and retention
+
+- `users` contains PII (name, email, phone, roll number) and `enquiries` /
+  `enrollments` contain contact details. The API never returns hashes, and only
+  admins can list accounts.
+- OTPs are stored only as HMACs and are consumed on use; expired sessions are
+  purged at boot and on logout.
+- A student removal request should set `users.is_active = 0` (revokes sessions
+  immediately) and anonymise name/phone/email on enrollments and enquiries if
+  the institute's policy requires it; financial history stays in place.
+- Keep the database file readable only by the application user
+  (`chmod 600 server/data/chardho.db`) and out of backups that leave the campus
+  unencrypted.
+
+---
+
+## Schema changes
+
+`CREATE TABLE IF NOT EXISTS` makes boot-time schema application safe for the
+initial tables, but it does not alter existing ones. For a change to a live
+database, add a numbered migration (`server/migrations/002-….sql`), apply it in a
+transaction, and record it in a `schema_migrations` table. Keep the API's
+serializers in sync — they are the only place rows become JSON.
+
+---
+
+## Switching engines
+
+1. Replace the driver in `server/db.js` (e.g. `pg` with a pool).
+2. Port `schema.sql`: `TEXT` timestamps → `timestamptz`, `INTEGER` booleans →
+   `boolean`, `INTEGER PRIMARY KEY AUTOINCREMENT` → `generated always as identity`.
+3. Replace `?` placeholders with `$1…$n` and `LIKE` with `ILIKE` where needed.
+4. Keep `server/lib/serialize.js` untouched so the frontend and tests keep working.
+
+The test suite (`npm test`) is the safety net for that migration: it exercises
+every table through the HTTP API.

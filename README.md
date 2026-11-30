@@ -47,6 +47,7 @@ These accounts are **not created when `NODE_ENV=production`** unless
 ```
 index1.html                 The site (now served by Express, wiring via js/chardho-api.js)
 js/chardho-api.js           Browser API client + graceful offline fallback
+docs/DATABASE.md            Schema, ERD, queries, backup and engine-switch guide
 server/
   index.js                  Bootstrap: seed, purge sessions, listen, graceful shutdown
   app.js                    Express app: API routers, static site, error handling
@@ -57,11 +58,31 @@ server/
   routes/                   public, auth, student, faculty, admin
   middleware/               auth, validation, rate limiting, error handling
   lib/                      passwords, tokens, OTP, IDs, serializers, errors
-  scripts/                  seed extraction, DB reset, admin bootstrap
+  scripts/                  seed extraction, DB reset, demo cohort, DB stats, admin bootstrap
 tests/
   api.test.js               HTTP contract, auth, RBAC, validation, hardening
   frontend.test.js          jsdom end-to-end: real page + real API
 ```
+
+---
+
+## Database
+
+A real SQLite database ships with the backend — no separate server to install.
+It is created on first boot at `server/data/chardho.db`, with 10 tables covering
+accounts, sessions, OTPs, the catalog, faculty, enrollments, enquiries,
+certificates and study notes. The file is git-ignored runtime state; the schema
+lives in [`server/schema.sql`](server/schema.sql) and full documentation, an ERD
+and example queries are in [`docs/DATABASE.md`](docs/DATABASE.md).
+
+```bash
+npm run db:stats     # engine, file size, row counts, indexes, integrity
+npm run seed:demo    # add a realistic cohort: students, enrollments, certs, notes
+npm run db:reset     # drop and re-seed (development only)
+```
+
+Admins can read a read-only inventory at `GET /api/admin/database`. Backups are a
+single file: `sqlite3 server/data/chardho.db ".backup backup.db"`.
 
 ---
 
@@ -176,6 +197,7 @@ student must be enrolled in the course.
 | Method | Path | Description |
 | ------ | ---- | ----------- |
 | `GET` | `/api/admin/summary` | KPIs, revenue, recent enrollments |
+| `GET` | `/api/admin/database` | Read-only database inventory (tables, size) |
 | `GET` | `/api/admin/enrollments?status=&q=&limit=&offset=` | Enrollment register |
 | `PATCH` | `/api/admin/enrollments/:id` | `{ status, notes? }` |
 | `GET` | `/api/admin/enquiries` | Contact requests |
@@ -277,9 +299,9 @@ Restart=always
 npm test
 ```
 
-39 tests, split across:
+40 tests, split across:
 
-- `tests/api.test.js` — health, catalog/filters, enrollment fee integrity,
+- `tests/api.test.js` — health, catalog/filters, database inventory, enrollment fee integrity,
   validation, contact, certificate verification/revocation, password + OTP login,
   logout revocation, student/faculty/admin RBAC, course CRUD, announcements,
   admin metrics, error envelopes, static serving.
@@ -296,6 +318,8 @@ Tests use an in-memory database and a throwaway JWT secret; they never touch
 ## Maintenance
 
 ```bash
+npm run db:stats       # inspect tables, row counts, size, integrity
+npm run seed:demo      # add the demo cohort (students, enrollments, notes)
 npm run db:reset       # drop and re-seed the local database (dev only)
 npm run extract:seed   # re-extract courses/faculty/etc. from index1.html
 npm run create-admin -- <email> <password>

@@ -356,6 +356,18 @@ test('admin summary reports live institute metrics', async () => {
   assert.equal(summary.newEnquiries, 1);
 });
 
+test('admin can inspect the database inventory', async () => {
+  const res = await api('/api/admin/database', { token: state.adminToken });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.engine, 'sqlite');
+  assert.equal(res.body.data.tables.courses, 13);
+  assert.equal(res.body.data.tables.users, 3);
+  assert.ok(res.body.data.version);
+
+  const forbidden = await api('/api/admin/database', { token: state.studentToken });
+  assert.equal(forbidden.status, 403);
+});
+
 test('admin can list, filter and verify enrollments', async () => {
   const list = await api('/api/admin/enrollments?status=pending', { token: state.adminToken });
   assert.equal(list.status, 200);

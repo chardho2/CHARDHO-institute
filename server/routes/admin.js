@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { z } from 'zod';
+import config from '../config.js';
 import { all, get, run } from '../db.js';
 import { ApiError } from '../lib/errors.js';
 import { validate } from '../middleware/validate.js';
@@ -125,6 +127,45 @@ router.get('/summary', (_req, res) => {
       newEnquiries,
       revenueInr: revenue,
       recentEnrollments: recent.map(serializeEnrollment),
+    },
+  });
+});
+
+// ----------------------------------------------------------------- Database
+const DATABASE_TABLES = [
+  'users',
+  'sessions',
+  'otp_codes',
+  'courses',
+  'faculty',
+  'announcements',
+  'enrollments',
+  'enquiries',
+  'certificates',
+  'faculty_notes',
+];
+
+/** Read-only inventory of the installed database (admin only). */
+router.get('/database', (_req, res) => {
+  const tables = {};
+  for (const table of DATABASE_TABLES) {
+    tables[table] = get(`SELECT COUNT(*) AS count FROM ${table}`).count;
+  }
+  let sizeBytes = null;
+  if (config.dbPath !== ':memory:') {
+    try {
+      sizeBytes = statSync(config.dbPath).size;
+    } catch {
+      sizeBytes = null;
+    }
+  }
+  res.json({
+    data: {
+      engine: 'sqlite',
+      version: get('SELECT sqlite_version() AS version').version,
+      path: config.dbPath,
+      sizeBytes,
+      tables,
     },
   });
 });

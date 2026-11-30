@@ -86,6 +86,7 @@ export function createApp() {
           faculty: ['GET /api/faculty/profile', 'GET /api/faculty/summary', 'GET /api/faculty/notes', 'POST /api/faculty/notes', 'GET /api/faculty/students'],
           admin: [
             'GET /api/admin/summary',
+            'GET /api/admin/database',
             'GET /api/admin/enrollments',
             'PATCH /api/admin/enrollments/:id',
             'GET /api/admin/enquiries',
