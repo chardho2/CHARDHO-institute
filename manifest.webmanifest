@@ -59,6 +59,12 @@
       "short_name": "Student",
       "description": "Sign in to the student learning portal",
       "url": "/portal/student"
+    },
+    {
+      "name": "Course Guidance",
+      "short_name": "Guidance",
+      "description": "Find the right program in 60 seconds",
+      "url": "/guidance"
     }
   ]
 }

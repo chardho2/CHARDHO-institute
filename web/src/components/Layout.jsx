@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Header from './Header';
 import Footer from './Footer';
+import GuidanceAssistant from './GuidanceAssistant';
 
 const pageMeta = {
   '/': [
@@ -11,6 +12,10 @@ const pageMeta = {
   '/courses': [
     'Courses & Fees | Chardho Aspire Institute',
     'Compare 13 career programs with dual fee tracks, module lists and downloadable syllabi at the Hindupur campus.',
+  ],
+  '/guidance': [
+    'Which Course Is Best for You? | Chardho Career Guidance',
+    'Answer five quick questions and get a personalised course recommendation based on 2026 hiring demand, your background and budget.',
   ],
   '/faculty': [
     'Faculty Directory | Chardho Aspire Institute',
@@ -59,6 +64,7 @@ export default function Layout() {
         <Outlet />
       </main>
       <Footer />
+      <GuidanceAssistant />
     </div>
   );
 }

@@ -60,6 +60,7 @@ export default function Footer() {
             Explore
           </p>
           <ul className="mt-4 space-y-2 text-xs text-slate-500 dark:text-slate-400">
+            <li><Link to="/guidance" className="transition hover:text-brand-600 dark:hover:text-accent-400">Course guidance quiz</Link></li>
             <li><Link to="/faculty" className="transition hover:text-brand-600 dark:hover:text-accent-400">Faculty directory</Link></li>
             <li><Link to="/verify" className="transition hover:text-brand-600 dark:hover:text-accent-400">Verify a certificate</Link></li>
             <li><Link to="/contact" className="transition hover:text-brand-600 dark:hover:text-accent-400">Campus visit & counselling</Link></li>

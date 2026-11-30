@@ -14,6 +14,7 @@ import {
   serializeCourse,
   serializeEnrollment,
   serializeEnquiry,
+  serializeGuidanceLead,
   serializeUser,
 } from '../lib/serialize.js';
 
@@ -76,6 +77,16 @@ const userPatchSchema = z.object({
   isActive: z.boolean(),
 });
 
+const guidanceQuerySchema = paginationSchema.extend({
+  status: z.enum(['new', 'contacted', 'closed']).optional(),
+  q: z.string().trim().max(120).optional(),
+});
+
+const guidancePatchSchema = z.object({
+  status: z.enum(['new', 'contacted', 'closed']),
+  notes: z.string().trim().max(500).optional(),
+});
+
 function slugify(title) {
   return title
     .toLowerCase()
@@ -108,6 +119,8 @@ router.get('/summary', (_req, res) => {
   );
   const activeCertificates = count("SELECT COUNT(*) AS count FROM certificates WHERE status = 'active'");
   const newEnquiries = count("SELECT COUNT(*) AS count FROM enquiries WHERE status = 'new'");
+  const guidanceLeads = count('SELECT COUNT(*) AS count FROM guidance_leads');
+  const newGuidanceLeads = count("SELECT COUNT(*) AS count FROM guidance_leads WHERE status = 'new'");
   const revenue = get(
     "SELECT COALESCE(SUM(amount_inr), 0) AS total FROM enrollments WHERE status = 'verified'",
   ).total;
@@ -125,6 +138,8 @@ router.get('/summary', (_req, res) => {
         : 0,
       activeCertificates,
       newEnquiries,
+      guidanceLeads,
+      newGuidanceLeads,
       revenueInr: revenue,
       recentEnrollments: recent.map(serializeEnrollment),
     },
@@ -143,6 +158,7 @@ const DATABASE_TABLES = [
   'enquiries',
   'certificates',
   'faculty_notes',
+  'guidance_leads',
 ];
 
 /** Read-only inventory of the installed database (admin only). */
@@ -168,6 +184,46 @@ router.get('/database', (_req, res) => {
       tables,
     },
   });
+});
+
+// ---------------------------------------------------------- Guidance leads
+router.get('/guidance', validate({ query: guidanceQuerySchema }), (req, res) => {
+  const { limit, offset, status, q } = req.query;
+  const conditions = [];
+  const params = [];
+  if (status) {
+    conditions.push('status = ?');
+    params.push(status);
+  }
+  if (q) {
+    conditions.push('(name LIKE ? OR phone LIKE ? OR recommended_course_title LIKE ? OR interest LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const total = get(`SELECT COUNT(*) AS count FROM guidance_leads ${where}`, ...params).count;
+  const rows = all(
+    `SELECT * FROM guidance_leads ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+    ...params,
+    limit,
+    offset,
+  );
+  res.json({
+    data: rows.map(serializeGuidanceLead),
+    meta: { total, limit, offset, newCount: get("SELECT COUNT(*) AS count FROM guidance_leads WHERE status = 'new'").count },
+  });
+});
+
+router.patch('/guidance/:id', validate({ body: guidancePatchSchema }), (req, res) => {
+  const row = get('SELECT * FROM guidance_leads WHERE id = ?', req.params.id);
+  if (!row) throw ApiError.notFound('Guidance lead not found');
+  run(
+    'UPDATE guidance_leads SET status = ?, notes = COALESCE(?, notes), updated_at = ? WHERE id = ?',
+    req.body.status,
+    req.body.notes ?? null,
+    new Date().toISOString(),
+    row.id,
+  );
+  res.json({ data: serializeGuidanceLead(get('SELECT * FROM guidance_leads WHERE id = ?', row.id)) });
 });
 
 // -------------------------------------------------------------- Enrollments

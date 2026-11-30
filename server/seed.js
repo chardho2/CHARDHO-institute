@@ -190,6 +190,87 @@ function seedFacultyNote(facultyUserId) {
   );
 }
 
+function seedGuidanceLeads() {
+  const base = Date.now();
+  const leads = [
+    {
+      name: 'Sneha Rao',
+      phone: '+919876501234',
+      email: 'sneha.rao@example.com',
+      interest: 'data-ai',
+      goal: 'first-job',
+      background: 'graduate',
+      budget: 'standard',
+      maths: 'strong',
+      courseId: 'data-analytics',
+      match: 96,
+      status: 'new',
+      ageHours: 5,
+    },
+    {
+      name: 'Ravi Teja',
+      phone: '+919246813579',
+      email: null,
+      interest: 'software',
+      goal: 'switch',
+      background: 'working',
+      budget: 'standard',
+      maths: 'average',
+      courseId: 'fs-web',
+      match: 92,
+      status: 'contacted',
+      ageHours: 28,
+    },
+    {
+      name: 'Ayesha Khan',
+      phone: '+919701234567',
+      email: 'ayesha.k@example.com',
+      interest: 'design',
+      goal: 'freelance',
+      background: 'non-tech',
+      budget: 'value',
+      maths: 'weak',
+      courseId: 'modern-web-design',
+      match: 94,
+      status: 'new',
+      ageHours: 52,
+    },
+  ];
+
+  leads.forEach((lead, index) => {
+    const course = get('SELECT id, title FROM courses WHERE id = ?', lead.courseId);
+    const createdAt = new Date(base - lead.ageHours * 3_600_000).toISOString();
+    run(
+      `INSERT INTO guidance_leads (id, name, phone, email, interest, goal, background, budget, maths,
+                                   recommended_course_id, recommended_course_title, match_percent,
+                                   answers, notes, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+      `CHARDHO-GUI-SEED${String(index + 1).padStart(4, '0')}`,
+      lead.name,
+      lead.phone,
+      lead.email,
+      lead.interest,
+      lead.goal,
+      lead.background,
+      lead.budget,
+      lead.maths,
+      course?.id ?? null,
+      course?.title ?? null,
+      lead.match,
+      JSON.stringify({
+        interest: lead.interest,
+        goal: lead.goal,
+        background: lead.background,
+        budget: lead.budget,
+        maths: lead.maths,
+      }),
+      lead.status,
+      createdAt,
+      createdAt,
+    );
+  });
+}
+
 /**
  * Populate a brand-new database with the institute's catalog and demo accounts.
  * Returns a summary of what was created; safe to call on every boot.
@@ -198,6 +279,12 @@ export function seedDatabase({ force = false } = {}) {
   const existingUsers = get('SELECT COUNT(*) AS count FROM users').count;
   const existingCourses = get('SELECT COUNT(*) AS count FROM courses').count;
   if (!force && (existingUsers > 0 || existingCourses > 0)) {
+    // Older demo databases predate the guidance feature. Give them the sample
+    // leads once so the admin queue is not empty on an upgraded install.
+    if (config.demoMode && existingCourses > 0 && get('SELECT COUNT(*) AS count FROM guidance_leads').count === 0) {
+      seedGuidanceLeads();
+      return { seeded: false, guidanceLeads: 3 };
+    }
     return { seeded: false };
   }
 
@@ -255,6 +342,7 @@ export function seedDatabase({ force = false } = {}) {
       seedEnrollments(studentId);
       seedCertificates(studentId, adminId);
       seedFacultyNote(facultyId);
+      seedGuidanceLeads();
     }
 
     return {

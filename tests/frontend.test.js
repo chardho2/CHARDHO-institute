@@ -22,6 +22,7 @@ const pages = {
   Courses: read('web/src/pages/CoursesPage.jsx'),
   CourseDetail: read('web/src/pages/CourseDetailPage.jsx'),
   Faculty: read('web/src/pages/FacultyPage.jsx'),
+  Guidance: read('web/src/pages/GuidancePage.jsx'),
   Verify: read('web/src/pages/VerifyPage.jsx'),
   Contact: read('web/src/pages/ContactPage.jsx'),
   Student: read('web/src/pages/portals/StudentPortal.jsx'),
@@ -90,6 +91,7 @@ test('every public page and portal has a React route', () => {
   for (const path of [
     'courses',
     'courses/:courseId',
+    'guidance',
     'faculty',
     'verify',
     'contact',
@@ -126,6 +128,10 @@ test('pages talk to the real backend endpoints', () => {
   assert.match(pages.Admin, /\/api\/admin\/summary/);
   assert.match(pages.Admin, /\/api\/admin\/enrollments/);
   assert.match(pages.Admin, /\/api\/admin\/database/);
+  assert.match(pages.Admin, /\/api\/admin\/guidance/);
+  assert.match(pages.Guidance, /\/api\/guidance\/recommend/);
+  assert.match(pages.Guidance, /\/api\/guidance\/leads/);
+  assert.match(read('web/src/components/GuidanceAssistant.jsx'), /\/api\/guidance\/ask/);
 });
 
 test('accessibility and touch ergonomics are built in', () => {
@@ -155,6 +161,26 @@ test('accessibility and touch ergonomics are built in', () => {
   assert.match(allSource, /autoComplete="one-time-code"/);
 });
 
+test('course guidance is an automated, site-wide feature', () => {
+  const assistant = read('web/src/components/GuidanceAssistant.jsx');
+  const layout = read('web/src/components/Layout.jsx');
+  const home = read('web/src/pages/HomePage.jsx');
+  const header = read('web/src/components/Header.jsx');
+  assert.match(layout, /<GuidanceAssistant \/>/, 'the assistant must be mounted on every page');
+  assert.match(header, /to: '\/guidance'/, 'guidance is linked in the primary nav');
+  assert.match(home, /to="\/guidance"/);
+  assert.match(home, /guidance\?interest=/);
+  assert.match(assistant, /chardho:open-assistant/);
+  assert.match(assistant, /role="dialog"/);
+  assert.match(assistant, /aria-live="polite"/);
+  assert.match(assistant, /Which course is best now\?/);
+  assert.match(pages.Guidance, /interest.*background.*maths.*goal.*budget/s);
+  assert.match(pages.Guidance, /Best fit for you/);
+  assert.match(pages.Guidance, /Send my plan to admissions/);
+  assert.match(pages.Guidance, /useSearchParams/, 'interest deep links from the home page must preselect');
+  assert.match(read('web/src/components/Layout.jsx'), /'\/guidance'/);
+});
+
 test('the installable PWA points at correct icons and React routes', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, '/');
@@ -171,7 +197,7 @@ test('the installable PWA points at correct icons and React routes', () => {
   assert.ok(manifest.icons.some((icon) => icon.purpose === 'maskable'));
 
   for (const shortcut of manifest.shortcuts || []) {
-    assert.match(shortcut.url, /^\/(courses|verify|portal\/student)$/, `stale shortcut: ${shortcut.url}`);
+    assert.match(shortcut.url, /^\/(courses|guidance|verify|portal\/student)$/, `stale shortcut: ${shortcut.url}`);
   }
   assert.deepEqual(pngSize('favicon-32.png'), { width: 32, height: 32 });
   assert.deepEqual(pngSize('apple-touch-icon.png'), { width: 180, height: 180 });

@@ -1,0 +1,254 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowRight,
+  Bot,
+  MessageCircle,
+  Send,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { api } from '../lib/api';
+import { money } from '../lib/format';
+import { Spinner } from './ui';
+
+const INITIAL_CHIPS = [
+  'Which course is best now?',
+  'Fees and duration',
+  'Placement support?',
+  'Book a campus visit',
+];
+
+const WELCOME =
+  'Namaste! I am the Chardho course guide. Ask me which program fits you in 2026, compare fees, check placement support or plan a campus visit.';
+
+export default function GuidanceAssistant() {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState([{ id: 'welcome', role: 'assistant', text: WELCOME }]);
+  const [chips, setChips] = useState(INITIAL_CHIPS);
+  const [suggestions, setSuggestions] = useState([]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const listRef = useRef(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    const onKey = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('chardho:open-assistant', onOpen);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('chardho:open-assistant', onOpen);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => inputRef.current?.focus(), 80);
+    return () => clearTimeout(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.scrollTo?.({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+  }, [messages, busy, open]);
+
+  const send = async (raw) => {
+    const text = String(raw || '').trim();
+    if (!text || busy) return;
+    const userMessage = { id: `u-${Date.now()}`, role: 'user', text };
+    setMessages((current) => [...current, userMessage]);
+    setInput('');
+    setChips([]);
+    setBusy(true);
+    try {
+      const payload = await api.post('/api/guidance/ask', { message: text });
+      const data = payload.data;
+      setMessages((current) => [
+        ...current,
+        { id: `a-${Date.now()}`, role: 'assistant', text: data.reply },
+      ]);
+      setChips(data.quickReplies || []);
+      setSuggestions(data.suggestions || []);
+    } catch (error) {
+      setMessages((current) => [
+        ...current,
+        {
+          id: `e-${Date.now()}`,
+          role: 'assistant',
+          text: error.message.includes('reach')
+            ? 'I could not reach the campus server just now. Please call +91 94926 20142 or use the contact form.'
+            : 'That question did not go through. Please try again, or call the admissions desk on +91 94926 20142.',
+        },
+      ]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onSubmit = (event) => {
+    event.preventDefault();
+    send(input);
+  };
+
+  const runFitCheck = () => {
+    setOpen(false);
+    if (window.location.pathname !== '/guidance') {
+      navigate('/guidance');
+    } else {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-controls="guidance-assistant"
+        className="fixed right-4 z-[55] inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-brand-600 to-accent-500 px-4 py-3 text-xs font-extrabold text-white shadow-xl shadow-brand-600/30 transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 sm:right-6"
+        style={{ bottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}
+      >
+        {open ? <X className="h-4 w-4" aria-hidden="true" /> : <MessageCircle className="h-4 w-4" aria-hidden="true" />}
+        {open ? 'Close guide' : 'Course guide'}
+        {!open && <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold-400 opacity-75" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-gold-400" /></span>}
+      </button>
+
+      {open && (
+        <div
+          id="guidance-assistant"
+          role="dialog"
+          aria-label="Chardho course guide"
+          className="animate-fade-up fixed inset-x-4 z-[55] flex max-h-[calc(100dvh-8.5rem)] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-ink-900 sm:inset-x-auto sm:right-6 sm:w-[24rem]"
+          style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom))' }}
+        >
+          <div className="flex items-start justify-between gap-3 bg-gradient-to-r from-brand-700 via-brand-600 to-accent-500 px-4 py-3 text-white">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25">
+                <Bot className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-xs font-extrabold">Chardho course guide</p>
+                <p className="flex items-center gap-1 text-[10px] font-semibold text-brand-100">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  Automated answers · instant
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close course guide"
+              className="rounded-lg p-1 text-white/80 transition hover:bg-white/15 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4 dark:bg-ink-950/60" aria-live="polite">
+            {messages.map((message) => (
+              <div key={message.id} className={message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
+                <div
+                  className={
+                    message.role === 'user'
+                      ? 'max-w-[85%] rounded-2xl rounded-br-md bg-brand-600 px-3.5 py-2.5 text-[11px] font-semibold leading-relaxed text-white'
+                      : 'max-w-[90%] rounded-2xl rounded-bl-md border border-slate-200 bg-white px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-700 shadow-sm dark:border-white/10 dark:bg-ink-850 dark:text-slate-200'
+                  }
+                >
+                  {message.text}
+                </div>
+              </div>
+            ))}
+
+            {busy && (
+              <div className="flex justify-start">
+                <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md border border-slate-200 bg-white px-3.5 py-3 dark:border-white/10 dark:bg-ink-850">
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-400 [animation-delay:-0.2s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-400 [animation-delay:-0.1s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-400" />
+                  <span className="ml-1 text-[10px] font-semibold text-slate-400">Checking the catalog…</span>
+                </div>
+              </div>
+            )}
+
+            {!busy && suggestions.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">Suggested programs</p>
+                {suggestions.map((course) => (
+                  <Link
+                    key={course.id}
+                    to={`/courses/${course.id}`}
+                    onClick={() => setOpen(false)}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 transition hover:border-brand-300 hover:bg-brand-50/60 dark:border-white/10 dark:bg-ink-850 dark:hover:border-brand-500/40"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-[11px] font-extrabold text-slate-900 dark:text-white">{course.title}</span>
+                      <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                        {money(course.withPlacements)} placement · {money(course.withoutPlacements)} without
+                      </span>
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-brand-600 dark:text-accent-400" aria-hidden="true" />
+                  </Link>
+                ))}
+              </div>
+            )}
+
+            {!busy && chips.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {chips.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => (chip === 'Run the fit check' || chip === 'Run the 60-second fit check' ? runFitCheck() : send(chip))}
+                    className="rounded-full border border-brand-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-brand-700 transition hover:border-brand-400 hover:bg-brand-50 dark:border-brand-500/30 dark:bg-white/5 dark:text-accent-300 dark:hover:bg-white/10"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="border-t border-slate-200 bg-white p-3 dark:border-white/10 dark:bg-ink-900">
+            <button
+              type="button"
+              onClick={runFitCheck}
+              className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-brand-300 px-3 py-2 text-[10px] font-extrabold text-brand-700 transition hover:bg-brand-50 dark:border-brand-500/40 dark:text-accent-300 dark:hover:bg-white/5"
+            >
+              <Sparkles className="h-3 w-3" aria-hidden="true" />
+              Take the 60-second fit check
+            </button>
+            <form onSubmit={onSubmit} className="flex items-center gap-2">
+              <label htmlFor="assistant-input" className="sr-only">Ask the course guide</label>
+              <input
+                id="assistant-input"
+                ref={inputRef}
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                maxLength={500}
+                placeholder="Ask about fees, placements, best course…"
+                className="min-h-10 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-white/10 dark:bg-ink-950 dark:text-white dark:placeholder:text-slate-500"
+              />
+              <button
+                type="submit"
+                disabled={!input.trim() || busy}
+                aria-label="Send question"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white transition hover:bg-brand-500 disabled:opacity-50"
+              >
+                {busy ? <Spinner /> : <Send className="h-4 w-4" aria-hidden="true" />}
+              </button>
+            </form>
+            <p className="mt-1.5 text-center text-[9px] text-slate-400">
+              Automated guidance. For a decision, confirm with the admissions desk.
+            </p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

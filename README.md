@@ -7,9 +7,11 @@ the three role portals.
 
 - **Frontend:** React 19, React Router 7, Vite 8, Tailwind CSS 4, lucide-react,
   jsPDF (lazy-loaded for syllabus and certificate PDFs)
+- **Guidance:** a rule-based recommendation engine + auto-reply assistant served
+  by the API, with lead capture for the admissions team
 - **Runtime:** Node.js 22.5+ (uses the built-in `node:sqlite`)
 - **Backend:** Express 4, Zod validation on every write
-- **Database:** SQLite (single file, WAL mode, 10 tables)
+- **Database:** SQLite (single file, WAL mode, 11 tables)
 - **Auth:** bcrypt password hashes + JWT access tokens with revocable sessions,
   HMAC-hashed OTPs, campus PIN for admin
 - **Serving:** Express serves the Vite build (`web/site`) with SPA fallback, so
@@ -58,6 +60,7 @@ These accounts are **not created when `NODE_ENV=production`** unless
 | `/faculty` | Public mentor directory from the database |
 | `/verify` | Public credential registry (`?credential=CHARDHO-…` deep links) |
 | `/contact` | Counselling request form + campus details |
+| `/guidance` | 5-question fit check → ranked programs, fee tracks and advisor callback |
 | `/portals` | Portal chooser |
 | `/portal/student` | Sign in (password or OTP) → dashboard, notes, certificates |
 | `/portal/faculty` | Sign in → publish notes, batch students, profile |
@@ -78,10 +81,10 @@ web/                        React frontend (Vite root)
     main.jsx                Providers + BrowserRouter + mount
     App.jsx                 Route table
     index.css               Tailwind v4 theme tokens, dark variant, components
-    components/             Header, Footer, Layout, UI kit, cards, modals, shell
+    components/             Header, Footer, Layout, UI kit, cards, modals, assistant
     context/                Theme, Toast and Auth providers
     lib/                    API client, hooks, formatters, PDF generators
-    pages/                  Home, Courses, Detail, Faculty, Verify, Contact…
+    pages/                  Home, Courses, Detail, Guidance, Faculty, Verify, Contact…
     pages/portals/          Student, Faculty and Admin workspaces
 manifest.webmanifest        PWA manifest (installable on Android/iOS/desktop)
 icon-192.png, icon-512.png  Install icons (incl. maskable), apple-touch-icon, favicons
@@ -96,7 +99,7 @@ server/
   seed.js, seed-data.json   First-boot campus catalog
   routes/                   public, auth, student, faculty, admin
   middleware/               auth, validation, rate limiting, error handling
-  lib/                      passwords, tokens, OTP, IDs, serializers, errors
+  lib/                      guidance engine, passwords, tokens, OTP, IDs, serializers
   scripts/                  DB reset, demo cohort, DB stats, admin bootstrap
 tests/
   api.test.js               HTTP contract, auth, RBAC, validation, static serving
@@ -143,10 +146,33 @@ The UI is built as a small design system rather than page-by-page CSS:
 
 ---
 
+## Automated course guidance
+
+The site answers “which course is best for me now?” in two ways, both powered by
+`server/lib/guidance.js` and the live catalog:
+
+- **The fit check (`/guidance`)** asks five questions — interest, background,
+  maths comfort, goal and budget — then scores every published program on
+  interest affinity, 2026 hiring demand, goal/background fit and fee
+  practicality. The top three are returned with a match percentage, reasons,
+  typical roles, salary band, market note and both fee tracks. Students can send
+  the plan to admissions; the lead, answers and recommendation are stored.
+- **The course guide assistant** (floating on every page) auto-answers questions
+  about the best courses right now, fees, duration, placements, certificates,
+  campus visits, batches and specific programs. Replies include suggested
+  programs and quick follow-up chips. It never invents a course: suggestions are
+  pulled from the published catalog.
+
+Admissions staff triage guidance leads in **Admin → Guidance** (`new`,
+`contacted`, `closed`), with the student's answers and recommended program on
+each card.
+
+---
+
 ## Database
 
 A real SQLite database ships with the backend — no separate server to install.
-It is created on first boot at `server/data/chardho.db`, with 10 tables covering
+It is created on first boot at `server/data/chardho.db`, with 11 tables covering
 accounts, sessions, OTPs, the catalog, faculty, enrollments, enquiries,
 certificates and study notes. The file is git-ignored runtime state; the schema
 lives in [`server/schema.sql`](server/schema.sql) and full documentation, an ERD
@@ -176,6 +202,9 @@ Admins can read a read-only inventory at `GET /api/admin/database` and the
   `/api/contact`; fees are always computed server-side.
 - Verification calls `GET /api/certificates/:id`; the result renders the live
   registry record and can download a PDF built with jsPDF.
+- The guidance page posts the five answers to `/api/guidance/recommend`, and the
+  assistant posts questions to `/api/guidance/ask`; completed plans go to
+  `/api/guidance/leads` and appear in the admin queue.
 - The student, faculty and admin dashboards call their role-scoped endpoints;
   notes, enrollment statuses, courses, certificates and enquiries are written to
   SQLite and reflected immediately.
@@ -203,6 +232,9 @@ All responses are JSON. Success bodies use `{ "data": ... }` (lists add
 | `POST` | `/api/contact` | Counseling enquiry |
 | `GET` | `/api/certificates/:credentialId` | Verify a credential |
 | `POST` | `/api/certificates/verify` | Verify (body: `{ credentialId }`) |
+| `POST` | `/api/guidance/recommend` | Rank the catalog for a 5-answer profile |
+| `POST` | `/api/guidance/ask` | Automated course-guide reply |
+| `POST` | `/api/guidance/leads` | Store a fit-check plan / callback request |
 
 ```bash
 curl -X POST localhost:3000/api/enrollments \
@@ -272,6 +304,8 @@ student must be enrolled in the course.
 | ------ | ---- | ----------- |
 | `GET` | `/api/admin/summary` | KPIs, revenue, recent enrollments |
 | `GET` | `/api/admin/database` | Read-only database inventory (tables, size) |
+| `GET` | `/api/admin/guidance?status=&q=` | Guidance leads with quiz answers |
+| `PATCH` | `/api/admin/guidance/:id` | `{ status, notes? }` triage |
 | `GET` | `/api/admin/enrollments?status=&q=&limit=&offset=` | Enrollment register |
 | `PATCH` | `/api/admin/enrollments/:id` | `{ status, notes? }` |
 | `GET` | `/api/admin/enquiries` | Contact requests |
@@ -293,7 +327,7 @@ student must be enrolled in the course.
 
 `users` → `sessions`, `otp_codes`, `enrollments`, `certificates`, `faculty_notes`.
 Public content lives in `courses`, `faculty`, `announcements`; enquiries in
-`enquiries`. Money is stored as whole rupees (`amount_inr`); timestamps are
+`enquiries`; structured fit-check answers and recommendations in `guidance_leads`. Money is stored as whole rupees (`amount_inr`); timestamps are
 ISO-8601 UTC strings. Courses are archived (`is_published = 0`) instead of being
 deleted so enrollment history stays intact.
 
@@ -384,8 +418,8 @@ npm test        # runs a Vite build first, then the suites
   served with SPA fallback (including immutable asset caching).
 - `tests/frontend.test.js` — verifies the React toolchain and design tokens,
   every route, the API client's token handling, page→endpoint wiring,
-  accessibility affordances, PWA icons/manifest and the removal of the legacy
-  static implementation.
+  accessibility affordances, PWA icons/manifest, the site-wide guidance assistant
+  and the removal of the legacy static implementation.
 
 Tests use an in-memory database and a throwaway JWT secret; they never touch
 `server/data/chardho.db`.

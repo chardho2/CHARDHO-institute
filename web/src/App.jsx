@@ -4,6 +4,7 @@ import HomePage from './pages/HomePage';
 import CoursesPage from './pages/CoursesPage';
 import CourseDetailPage from './pages/CourseDetailPage';
 import FacultyPage from './pages/FacultyPage';
+import GuidancePage from './pages/GuidancePage';
 import VerifyPage from './pages/VerifyPage';
 import ContactPage from './pages/ContactPage';
 import PortalsPage from './pages/PortalsPage';
@@ -19,6 +20,7 @@ export default function App() {
         <Route index element={<HomePage />} />
         <Route path="courses" element={<CoursesPage />} />
         <Route path="courses/:courseId" element={<CourseDetailPage />} />
+        <Route path="guidance" element={<GuidancePage />} />
         <Route path="faculty" element={<FacultyPage />} />
         <Route path="verify" element={<VerifyPage />} />
         <Route path="contact" element={<ContactPage />} />

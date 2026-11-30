@@ -62,6 +62,7 @@ test('API index lists resources', async () => {
   const res = await api('/api');
   assert.equal(res.status, 200);
   assert.ok(res.body.data.endpoints.catalog.length >= 4);
+  assert.equal(res.body.data.endpoints.guidance.length, 3);
 });
 
 test('course catalog is seeded with the site catalog', async () => {
@@ -98,6 +99,153 @@ test('faculty directory and announcements are public', async () => {
   const announcements = await api('/api/announcements');
   assert.equal(announcements.status, 200);
   assert.equal(announcements.body.data.length, 3);
+});
+
+test('guidance recommendations rank the right program for each interest', async () => {
+  const profiles = [
+    ['software', 'strong', 'salary', 'fs-web'],
+    ['data-ai', 'strong', 'first-job', 'data-analytics'],
+    ['security', 'average', 'first-job', 'cyber-security'],
+    ['cloud', 'average', 'salary', 'cloud-computing'],
+    ['design', 'weak', 'freelance', 'modern-web-design'],
+    ['marketing', 'weak', 'freelance', 'digital-marketing'],
+  ];
+
+  for (const [interest, maths, goal, expected] of profiles) {
+    const res = await api('/api/guidance/recommend', {
+      method: 'POST',
+      body: { interest, background: 'graduate', maths, goal, budget: 'standard' },
+    });
+    assert.equal(res.status, 200, `${interest}: ${JSON.stringify(res.body)}`);
+    const data = res.body.data;
+    assert.equal(data.top[0].course.id, expected, `${interest} should lead to ${expected}`);
+    assert.ok(data.top.length === 3);
+    assert.ok(data.top[0].matchPercent >= 90);
+    assert.ok(data.top[0].reasons.length >= 2);
+    assert.ok(data.top[0].salaryBand);
+    assert.ok(data.top[0].marketNote);
+    assert.ok(data.top[0].course.withPlacements > 0);
+    assert.ok(data.summary.includes(data.top[0].course.title));
+    assert.ok(Array.isArray(data.marketTrends) && data.marketTrends.length >= 3);
+  }
+
+  const invalid = await api('/api/guidance/recommend', {
+    method: 'POST',
+    body: { interest: 'astrology', background: 'graduate', maths: 'strong', goal: 'salary', budget: 'standard' },
+  });
+  assert.equal(invalid.status, 422);
+});
+
+test('the guidance assistant auto-answers common campus questions', async () => {
+  const best = await api('/api/guidance/ask', {
+    method: 'POST',
+    body: { message: 'Which course is best nowadays?' },
+  });
+  assert.equal(best.status, 200);
+  assert.equal(best.body.data.intent, 'recommendation');
+  assert.match(best.body.data.reply, /Data Analytics|Full-Stack/);
+  assert.equal(best.body.data.suggestions[0].id, 'data-analytics');
+  assert.ok(best.body.data.quickReplies.length > 0);
+
+  const design = await api('/api/guidance/ask', {
+    method: 'POST',
+    body: { message: 'I like design, what should I study?' },
+  });
+  assert.equal(design.body.data.intent, 'recommendation');
+  assert.equal(design.body.data.suggestions[0].id, 'modern-web-design');
+
+  const fees = await api('/api/guidance/ask', {
+    method: 'POST',
+    body: { message: 'What are the fees?' },
+  });
+  assert.equal(fees.body.data.intent, 'fees');
+  assert.match(fees.body.data.reply, /29,999/);
+
+  const placements = await api('/api/guidance/ask', {
+    method: 'POST',
+    body: { message: 'Do you support placements and interviews?' },
+  });
+  assert.equal(placements.body.data.intent, 'placements');
+  assert.match(placements.body.data.reply, /placement/i);
+
+  const security = await api('/api/guidance/ask', {
+    method: 'POST',
+    body: { message: 'Tell me about cyber security' },
+  });
+  assert.equal(security.body.data.intent, 'course');
+  assert.equal(security.body.data.suggestions[0].id, 'cyber-security');
+
+  const fallback = await api('/api/guidance/ask', {
+    method: 'POST',
+    body: { message: 'Do you sell laptops?' },
+  });
+  assert.equal(fallback.body.data.intent, 'fallback');
+
+  const empty = await api('/api/guidance/ask', { method: 'POST', body: { message: '' } });
+  assert.equal(empty.status, 422);
+});
+
+test('guidance leads capture answers and reach the admin queue', async () => {
+  const created = await api('/api/guidance/leads', {
+    method: 'POST',
+    body: {
+      name: 'Guidance Test',
+      phone: '+91 90000 12345',
+      email: 'guidance.test@example.com',
+      answers: {
+        interest: 'data-ai',
+        background: 'working',
+        maths: 'strong',
+        goal: 'salary',
+        budget: 'standard',
+      },
+      recommendedCourseId: 'data-analytics',
+      notes: 'Prefers evening batches.',
+    },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(created.body.data.recommendedCourseId, 'data-analytics');
+  assert.equal(created.body.data.recommendedCourseTitle, 'Data Analytics');
+  assert.ok(created.body.data.matchPercent >= 90);
+  assert.equal(created.body.data.status, 'new');
+  assert.match(created.body.data.id, /^CHARDHO-GUI-/);
+  assert.equal(created.body.data.answers.interest, 'data-ai');
+
+  const bad = await api('/api/guidance/leads', {
+    method: 'POST',
+    body: { name: 'X', phone: '12', answers: {} },
+  });
+  assert.equal(bad.status, 422);
+
+  const student = await login('student', DEMO_ACCOUNTS.student.email, DEMO_ACCOUNTS.student.password);
+  const studentList = await api('/api/admin/guidance', { token: student.token });
+  assert.equal(studentList.status, 403);
+
+  const admin = await login('admin', DEMO_ACCOUNTS.admin.email, DEMO_ACCOUNTS.admin.password, { pin: '5152' });
+  state.adminToken = admin.token;
+
+  const list = await api('/api/admin/guidance?status=new', { token: state.adminToken });
+  assert.equal(list.status, 200);
+  const lead = list.body.data.find((row) => row.id === created.body.data.id);
+  assert.ok(lead, 'new guidance lead should be listed');
+  assert.equal(lead.notes, 'Prefers evening batches.');
+  assert.equal(lead.phone, '+91 90000 12345');
+
+  const updated = await api(`/api/admin/guidance/${lead.id}`, {
+    method: 'PATCH',
+    token: state.adminToken,
+    body: { status: 'contacted', notes: 'Called at 11:30 AM' },
+  });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.body.data.status, 'contacted');
+  assert.equal(updated.body.data.notes, 'Called at 11:30 AM');
+
+  const missing = await api('/api/admin/guidance/CHARDHO-GUI-NOPE', {
+    method: 'PATCH',
+    token: state.adminToken,
+    body: { status: 'closed' },
+  });
+  assert.equal(missing.status, 404);
 });
 
 test('enrollment validation rejects bad input', async () => {
@@ -354,6 +502,8 @@ test('admin summary reports live institute metrics', async () => {
   assert.ok(summary.revenueInr > 0);
   assert.ok(Array.isArray(summary.recentEnrollments));
   assert.equal(summary.newEnquiries, 1);
+  assert.ok(summary.guidanceLeads >= 3);
+  assert.ok(summary.newGuidanceLeads >= 2);
 });
 
 test('admin can inspect the database inventory', async () => {
@@ -362,6 +512,7 @@ test('admin can inspect the database inventory', async () => {
   assert.equal(res.body.data.engine, 'sqlite');
   assert.equal(res.body.data.tables.courses, 13);
   assert.equal(res.body.data.tables.users, 3);
+  assert.ok(res.body.data.tables.guidance_leads >= 3);
   assert.ok(res.body.data.version);
 
   const forbidden = await api('/api/admin/database', { token: state.studentToken });
@@ -536,7 +687,7 @@ test('the React app and its assets are served by the API server', async () => {
   const manifestJson = await manifest.json();
   assert.equal(manifestJson.display, 'standalone');
   for (const shortcut of manifestJson.shortcuts) {
-    assert.match(shortcut.url, /^\/(courses|verify|portal\/student)$/);
+    assert.match(shortcut.url, /^\/(courses|guidance|verify|portal\/student)$/);
   }
 
   // Client-side routes must return the shell, not a 404.

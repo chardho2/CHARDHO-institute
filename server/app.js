@@ -9,6 +9,7 @@ import { globalLimiter } from './middleware/rate-limit.js';
 import { apiNotFound, errorHandler } from './middleware/error.js';
 import publicRoutes from './routes/public.js';
 import authRoutes from './routes/auth.js';
+import guidanceRoutes from './routes/guidance.js';
 import studentRoutes from './routes/student.js';
 import facultyRoutes from './routes/faculty.js';
 import adminRoutes from './routes/admin.js';
@@ -81,6 +82,11 @@ export function createApp() {
             'GET /api/certificates/:credentialId',
             'POST /api/certificates/verify',
           ],
+          guidance: [
+            'POST /api/guidance/recommend',
+            'POST /api/guidance/ask',
+            'POST /api/guidance/leads',
+          ],
           auth: ['POST /api/auth/login', 'POST /api/auth/otp/request', 'POST /api/auth/otp/verify', 'GET /api/auth/me', 'POST /api/auth/logout'],
           student: ['GET /api/student/dashboard', 'GET /api/student/enrollments', 'GET /api/student/notes', 'GET /api/student/certificates', 'POST /api/student/certificates'],
           faculty: ['GET /api/faculty/profile', 'GET /api/faculty/summary', 'GET /api/faculty/notes', 'POST /api/faculty/notes', 'GET /api/faculty/students'],
@@ -118,6 +124,7 @@ export function createApp() {
   // Public catalog first: the faculty/student/admin routers apply auth to
   // every path they own, so they must only receive their own sub-paths.
   app.use('/api/auth', authRoutes);
+  app.use('/api/guidance', guidanceRoutes);
   app.use('/api', publicRoutes);
   app.use('/api/student', studentRoutes);
   app.use('/api/faculty', facultyRoutes);

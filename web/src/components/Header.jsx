@@ -22,6 +22,7 @@ import { Button } from './ui';
 const navLinks = [
   { to: '/', label: 'Home' },
   { to: '/courses', label: 'Courses & Fees' },
+  { to: '/guidance', label: 'Guidance' },
   { to: '/faculty', label: 'Faculty' },
   { to: '/verify', label: 'Verify Certificate' },
   { to: '/contact', label: 'Contact' },
@@ -220,7 +221,7 @@ export default function Header() {
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
-            <Button to="/courses" size="sm" className="hidden sm:inline-flex">
+            <Button to="/courses" size="sm" className="hidden xl:inline-flex">
               Explore courses
             </Button>
 

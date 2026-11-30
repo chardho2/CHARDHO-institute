@@ -95,15 +95,22 @@ export default function HomePage() {
           </p>
 
           <div className="flex flex-col gap-3 pt-2 sm:flex-row">
-            <Button to="/courses" size="lg" className="w-full sm:w-auto">
+            <Button to="/guidance" size="lg" className="w-full sm:w-auto">
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              Find my right course
+            </Button>
+            <Button to="/courses" variant="secondary" size="lg" className="w-full sm:w-auto">
               Explore courses & fees
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Button>
-            <Button to="/verify" variant="secondary" size="lg" className="w-full sm:w-auto">
-              <BadgeCheck className="h-4 w-4 text-gold-500" aria-hidden="true" />
-              Verify a certificate
-            </Button>
           </div>
+          <Link
+            to="/verify"
+            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 transition hover:text-brand-600 dark:text-slate-400 dark:hover:text-accent-400"
+          >
+            <BadgeCheck className="h-3.5 w-3.5 text-gold-500" aria-hidden="true" />
+            Already graduated? Verify a certificate
+          </Link>
 
           <div className="flex flex-wrap items-center gap-x-8 gap-y-4 pt-4">
             {[
@@ -204,6 +211,60 @@ export default function HomePage() {
                 <p className="text-[10px] text-slate-500 dark:text-slate-400">
                   Check any ID online
                 </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Guidance */}
+      <section className="container-page relative pb-8">
+        <div className="relative overflow-hidden rounded-3xl border border-brand-500/20 bg-white p-5 shadow-sm dark:border-brand-500/25 dark:bg-ink-900 sm:p-6">
+          <div
+            aria-hidden="true"
+            className="absolute inset-y-0 right-0 w-1/2 bg-[radial-gradient(60%_80%_at_100%_50%,rgba(6,182,212,0.12),transparent_70%)]"
+          />
+          <div className="relative grid gap-5 lg:grid-cols-12 lg:items-center">
+            <div className="flex gap-3 lg:col-span-6">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-600 to-accent-500 text-white shadow-lg shadow-brand-600/20">
+                <Sparkles className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="space-y-1">
+                <p className="section-eyebrow">Personalised guidance</p>
+                <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+                  Which course is actually best for you in 2026?
+                </h2>
+                <p className="max-w-md text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                  Five questions. We compare your interests, background and budget with live market demand, rank the
+                  catalog, and let an advisor call you with the plan.
+                </p>
+              </div>
+            </div>
+            <div className="space-y-3 lg:col-span-6">
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  ['software', 'I like building things'],
+                  ['data-ai', 'Data & AI'],
+                  ['design', 'Design & animation'],
+                  ['security', 'Cyber security'],
+                ].map(([interest, label]) => (
+                  <Link
+                    key={interest}
+                    to={`/guidance?interest=${interest}`}
+                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] font-bold text-slate-600 transition hover:border-brand-300 hover:text-brand-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:border-accent-400/40 dark:hover:text-accent-300"
+                  >
+                    {label}
+                  </Link>
+                ))}
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button to="/guidance" size="sm">
+                  Start the 60-second fit check
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+                <Button to="/contact" variant="secondary" size="sm">
+                  Talk to an advisor
+                </Button>
               </div>
             </div>
           </div>

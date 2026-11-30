@@ -7,6 +7,8 @@ import {
   CircleDollarSign,
   Database,
   Inbox,
+  MessageCircle,
+  Phone,
   Plus,
   RefreshCw,
   Search,
@@ -37,6 +39,37 @@ import {
 import { cx } from '../../lib/format';
 
 const statuses = ['All', 'pending', 'verified', 'cancelled'];
+const guidanceStatuses = ['All', 'new', 'contacted', 'closed'];
+const guidanceLabels = {
+  interest: {
+    software: 'Apps & websites',
+    'data-ai': 'Data & AI',
+    security: 'Cyber security',
+    cloud: 'Cloud & DevOps',
+    design: 'Design & animation',
+    marketing: 'Marketing & content',
+  },
+  goal: {
+    'first-job': 'First tech job',
+    switch: 'Career switch',
+    salary: 'Salary growth',
+    freelance: 'Freelancing',
+    upskill: 'Upskilling',
+  },
+  background: {
+    school: 'School / pre-degree',
+    graduate: 'Recent graduate',
+    working: 'Working professional',
+    'non-tech': 'Non-tech switcher',
+  },
+  budget: {
+    value: 'Under ₹10k',
+    standard: '₹30k placement track',
+    premium: 'Premium budget',
+    flexible: 'Flexible budget',
+  },
+  maths: { strong: 'Strong maths', average: 'Average maths', weak: 'Prefers creative' },
+};
 
 function EnrollmentActions({ row, onUpdate }) {
   return (
@@ -62,6 +95,7 @@ function AdminDashboard({ user }) {
   const { push } = useToast();
   const [tab, setTab] = useState('overview');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [guidanceFilter, setGuidanceFilter] = useState('All');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounced(search, 200);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -74,6 +108,7 @@ function AdminDashboard({ user }) {
   const courses = useApi('/api/admin/courses', { refreshKey });
   const certificates = useApi('/api/admin/certificates?limit=100', { refreshKey });
   const enquiries = useApi('/api/admin/enquiries?limit=100', { refreshKey });
+  const guidance = useApi('/api/admin/guidance?limit=100', { refreshKey });
   const database = useApi('/api/admin/database', { refreshKey });
 
   const refreshAll = () => setRefreshKey((value) => value + 1);
@@ -96,6 +131,8 @@ function AdminDashboard({ user }) {
   const courseRows = courses.data || [];
   const certificateRows = certificates.data || [];
   const enquiryRows = enquiries.data || [];
+  const guidanceRows = guidance.data || [];
+  const filteredGuidance = guidanceRows.filter((row) => guidanceFilter === 'All' || row.status === guidanceFilter);
   const stats = summary.data;
 
   const updateEnrollment = async (row, status) => {
@@ -103,6 +140,19 @@ function AdminDashboard({ user }) {
     try {
       await api.patch(`/api/admin/enrollments/${row.id}`, { status });
       push(`${row.studentName} marked ${status}.`, 'success');
+      refreshAll();
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const updateGuidance = async (row, status) => {
+    setBusy(row.id);
+    try {
+      await api.patch(`/api/admin/guidance/${row.id}`, { status });
+      push(`${row.name} marked ${status}.`, 'success');
       refreshAll();
     } catch (error) {
       push(error.message, 'error');
@@ -168,6 +218,7 @@ function AdminDashboard({ user }) {
   const tabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'enrollments', label: 'Enrollments', count: enrollmentRows.length },
+    { id: 'guidance', label: 'Guidance', count: guidanceRows.length },
     { id: 'catalog', label: 'Catalog', count: courseRows.length },
     { id: 'certificates', label: 'Certificates', count: certificateRows.length },
     { id: 'enquiries', label: 'Enquiries', count: enquiryRows.length },
@@ -210,7 +261,7 @@ function AdminDashboard({ user }) {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Verified revenue" value={money(stats.revenueInr)} hint="Confirmed enrollments" icon={CircleDollarSign} />
             <Stat label="Enrollments" value={stats.enrollments} hint={`${stats.pendingEnrollments} pending`} icon={Users} />
-            <Stat label="Active certificates" value={stats.activeCertificates} hint="Publicly verifiable" icon={Award} />
+            <Stat label="Guidance leads" value={stats.guidanceLeads} hint={`${stats.newGuidanceLeads} new · quiz completions`} icon={MessageCircle} />
             <Stat label="New enquiries" value={stats.newEnquiries} hint="Awaiting a call" icon={Inbox} />
           </div>
 
@@ -259,6 +310,10 @@ function AdminDashboard({ user }) {
                 <Button variant="secondary" className="w-full" size="sm" onClick={() => setCertificateModal(true)}>
                   <Award className="h-3.5 w-3.5" aria-hidden="true" />
                   Issue a certificate
+                </Button>
+                <Button variant="ghost" className="w-full" size="sm" onClick={() => setTab('guidance')}>
+                  <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  Review guidance leads
                 </Button>
                 <Button variant="ghost" className="w-full" size="sm" onClick={() => setTab('database')}>
                   <Database className="h-3.5 w-3.5" aria-hidden="true" />
@@ -374,6 +429,129 @@ function AdminDashboard({ user }) {
                 </table>
               </div>
             )}
+          </div>
+        </section>
+      )}
+
+      {tab === 'guidance' && (
+        <section className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                Automated guidance leads
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Students who completed the fit check or asked for a course recommendation. {guidanceRows.filter((row) => row.status === 'new').length} await a call.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter guidance leads">
+              {guidanceStatuses.map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  role="tab"
+                  aria-selected={guidanceFilter === status}
+                  onClick={() => setGuidanceFilter(status)}
+                  className={cx(
+                    'rounded-xl px-3 py-1.5 text-[11px] font-extrabold capitalize transition',
+                    guidanceFilter === status
+                      ? 'bg-slate-900 text-white dark:bg-white dark:text-ink-950'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300',
+                  )}
+                >
+                  {status}
+                  {status !== 'All' && (
+                    <span className="ml-1 opacity-70">{guidanceRows.filter((row) => row.status === status).length}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {guidance.loading && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {Array.from({ length: 2 }).map((_, index) => (
+                <div key={index} className="skeleton h-48" />
+              ))}
+            </div>
+          )}
+
+          {!guidance.loading && filteredGuidance.length === 0 && (
+            <EmptyState
+              icon={MessageCircle}
+              title="No guidance leads in this view"
+              description="When a student completes the public fit check and asks for a callback, it appears here with their answers and recommended program."
+              action={<Button to="/guidance" size="sm">Open the guidance quiz</Button>}
+            />
+          )}
+
+          <div className="grid gap-3 md:grid-cols-2">
+            {filteredGuidance.map((lead) => (
+              <article key={lead.id} className="card space-y-3 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">{lead.name}</h3>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      {lead.phone}
+                      {lead.email ? ` · ${lead.email}` : ''} · {formatDateTime(lead.createdAt)}
+                    </p>
+                  </div>
+                  <Badge tone={lead.status === 'new' ? 'brand' : lead.status === 'contacted' ? 'gold' : 'slate'}>
+                    {lead.status}
+                  </Badge>
+                </div>
+
+                <div className="rounded-xl bg-brand-500/5 px-3 py-2">
+                  <p className="text-[9px] font-extrabold uppercase tracking-wider text-brand-600 dark:text-accent-400">
+                    Recommended program
+                  </p>
+                  <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">{lead.recommendedCourseTitle || 'Not captured'}</p>
+                    {lead.matchPercent && <Badge tone="success">{lead.matchPercent}% match</Badge>}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    guidanceLabels.interest[lead.interest],
+                    guidanceLabels.goal[lead.goal],
+                    guidanceLabels.background[lead.background],
+                    guidanceLabels.budget[lead.budget],
+                    guidanceLabels.maths[lead.maths],
+                  ]
+                    .filter(Boolean)
+                    .map((label) => (
+                      <span key={label} className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-600 dark:bg-white/5 dark:text-slate-300">
+                        {label}
+                      </span>
+                    ))}
+                </div>
+
+                {lead.notes && (
+                  <p className="rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-600 dark:bg-white/5 dark:text-slate-400">
+                    “{lead.notes}”
+                  </p>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  {['new', 'contacted', 'closed'].map((status) => (
+                    <Button
+                      key={status}
+                      size="sm"
+                      variant={lead.status === status ? 'primary' : 'secondary'}
+                      onClick={() => updateGuidance(lead, status)}
+                      disabled={busy === lead.id || lead.status === status}
+                    >
+                      {status}
+                    </Button>
+                  ))}
+                  <Button href={`tel:${lead.phone.replace(/[^\d+]/g, '')}`} size="sm" variant="ghost">
+                    <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                    Call
+                  </Button>
+                </div>
+              </article>
+            ))}
           </div>
         </section>
       )}

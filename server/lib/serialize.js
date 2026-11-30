@@ -133,3 +133,35 @@ export function serializeNote(row) {
 export function serializeContact(row) {
   return serializeEnquiry(row);
 }
+
+function parseJsonObject(value) {
+  try {
+    const parsed = JSON.parse(value || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function serializeGuidanceLead(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    phone: row.phone,
+    email: row.email,
+    interest: row.interest,
+    goal: row.goal,
+    background: row.background,
+    budget: row.budget,
+    maths: row.maths,
+    recommendedCourseId: row.recommended_course_id,
+    recommendedCourseTitle: row.recommended_course_title,
+    matchPercent: row.match_percent,
+    answers: parseJsonObject(row.answers),
+    notes: row.notes,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}

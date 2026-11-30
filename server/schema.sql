@@ -129,6 +129,27 @@ CREATE TABLE IF NOT EXISTS certificates (
 );
 CREATE INDEX IF NOT EXISTS idx_certificates_user ON certificates(user_id);
 
+CREATE TABLE IF NOT EXISTS guidance_leads (
+  id                        TEXT PRIMARY KEY,
+  name                      TEXT NOT NULL,
+  phone                     TEXT NOT NULL,
+  email                     TEXT,
+  interest                  TEXT,
+  goal                      TEXT,
+  background                TEXT,
+  budget                    TEXT,
+  maths                     TEXT,
+  recommended_course_id     TEXT REFERENCES courses(id) ON DELETE SET NULL,
+  recommended_course_title  TEXT,
+  match_percent             INTEGER,
+  answers                   TEXT NOT NULL DEFAULT '{}',
+  notes                     TEXT,
+  status                    TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'contacted', 'closed')),
+  created_at                TEXT NOT NULL,
+  updated_at                TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_guidance_status ON guidance_leads(status, created_at);
+
 CREATE TABLE IF NOT EXISTS faculty_notes (
   id               TEXT PRIMARY KEY,
   faculty_user_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

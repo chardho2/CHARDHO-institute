@@ -12,7 +12,7 @@ seeds the catalog plus demo accounts.
 | File | `server/data/chardho.db` (set `DB_PATH` to move it) |
 | Schema | [`server/schema.sql`](../server/schema.sql) — applied idempotently at boot |
 | Mode | WAL journal, `foreign_keys = ON`, synchronous NORMAL |
-| Tables | 10 |
+| Tables | 11 |
 | Access | Prepared statements only, through `server/db.js` |
 
 The file, its `-wal`/`-shm` companions, and the development JWT secret are
@@ -116,6 +116,16 @@ erDiagram
     TEXT body
     INTEGER is_published
   }
+  guidance_leads {
+    TEXT id PK "CHARDHO-GUI-..."
+    TEXT name
+    TEXT phone
+    TEXT interest
+    TEXT recommended_course_id FK "nullable"
+    INTEGER match_percent
+    TEXT answers "JSON profile"
+    TEXT status "new | contacted | closed"
+  }
 
   users ||--o{ sessions : "signs in"
   users ||--o{ otp_codes : "requests"
@@ -127,6 +137,7 @@ erDiagram
   courses ||--o{ enrollments : "receives"
   courses ||--o{ certificates : "backs"
   courses ||--o{ faculty_notes : "covers"
+  courses ||--o{ guidance_leads : "recommended"
 ```
 
 `faculty` rows are linked to a login through `faculty.user_id` (nullable, so the
@@ -151,6 +162,7 @@ programs.
 | `enquiries` | Contact-form requests | Triaged `new → contacted → closed` |
 | `certificates` | Credential register | Primary key **is** the public credential ID; `revoked` status makes verification fail |
 | `faculty_notes` | Study material | Visible to students enrolled in `course_id` (or all, when null) |
+| `guidance_leads` | Fit-check completions | Stores the five quiz answers, the recommended course and a match score; triaged `new → contacted → closed` by the admin |
 
 ### Constraints worth knowing
 
@@ -169,14 +181,14 @@ Beyond the primary keys and uniques: `courses(category, is_published)`,
 `enrollments(course_id)`, `enrollments(created_at DESC)`,
 `enrollments(user_id)`, `enquiries(created_at DESC)`,
 `certificates(user_id)`, `sessions(user_id)`, `otp_codes(user_id, purpose)`,
-`faculty_notes(faculty_user_id, created_at DESC)`.
+`faculty_notes(faculty_user_id, created_at DESC)`, `guidance_leads(status, created_at)`.
 
 ### Conventions
 
 - Timestamps are ISO-8601 UTC strings (`2026-11-30T09:45:55.475Z`), sortable as text.
 - Display dates (`issued_on`) are stored as the human string shown on the certificate.
 - Public reference IDs are readable: `CHARDHO-ENR-XXXXXXXX`, `CHARDHO-ENQ-XXXXXXXX`,
-  `CHARDHO-<PREFIX>-<4 digits>` for credentials.
+  `CHARDHO-GUI-XXXXXXXX` for guidance leads, `CHARDHO-<PREFIX>-<4 digits>` for credentials.
 - "Delete" means archive/unpublish wherever history matters.
 
 ---
@@ -185,7 +197,7 @@ Beyond the primary keys and uniques: `courses(category, is_published)`,
 
 | Command | What it does |
 | --- | --- |
-| `npm start` | Creates the schema and, **only on an empty database**, seeds 13 courses, 9 mentors, 3 announcements, demo accounts, 3 enrollments and 2 certificates |
+| `npm start` | Creates the schema and, **only on an empty database**, seeds 13 courses, 9 mentors, 3 announcements, demo accounts, 3 enrollments, 2 certificates and 3 sample guidance leads |
 | `npm run seed:demo` | Adds a realistic cohort: 5 more students, 10 enrollments across categories, 3 certificates, 3 enquiries, 2 faculty notes. Idempotent. Demo mode only |
 | `npm run db:reset` | Drops the file and re-seeds from scratch (refuses in production) |
 
@@ -287,8 +299,8 @@ FROM certificates WHERE id = 'CHARDHO-FS-2026-8841';
 
 ## Privacy and retention
 
-- `users` contains PII (name, email, phone, roll number) and `enquiries` /
-  `enrollments` contain contact details. The API never returns hashes, and only
+- `users` contains PII (name, email, phone, roll number) and `enquiries`,
+  `enrollments` and `guidance_leads` contain contact details. The API never returns hashes, and only
   admins can list accounts.
 - OTPs are stored only as HMACs and are consumed on use; expired sessions are
   purged at boot and on logout.
