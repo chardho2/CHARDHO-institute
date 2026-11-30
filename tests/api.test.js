@@ -503,30 +503,51 @@ test('malformed JSON and oversized/unknown API routes return JSON errors', async
   assert.equal(parsed.error.code, 'invalid_json');
 });
 
-test('static site and its assets are served by the API server', async () => {
+test('the React app and its assets are served by the API server', async () => {
   const home = await fetch(`${baseUrl}/`);
   assert.equal(home.status, 200);
   const html = await home.text();
+  assert.match(html, /<div id="root"/);
   assert.match(html, /Chardho Aspire Institute/);
-  assert.ok(html.includes('js/chardho-api.js'), 'index page should load the API client');
+  assert.match(html, /src="\/assets\/[^"]+\.js"/, 'the Vite bundle is referenced');
+
+  const scriptPath = html.match(/src="(\/assets\/[^"]+\.js)"/)[1];
+  const script = await fetch(baseUrl + scriptPath);
+  assert.equal(script.status, 200);
+  assert.match(script.headers.get('content-type') || '', /javascript/);
+  assert.match(script.headers.get('cache-control') || '', /immutable/, 'hashed bundles cache aggressively');
+
+  const cssPath = html.match(/href="(\/assets\/[^"]+\.css)"/)[1];
+  const stylesheet = await fetch(baseUrl + cssPath);
+  assert.equal(stylesheet.status, 200);
+  assert.match(stylesheet.headers.get('content-type') || '', /text\/css/);
 
   const image = await fetch(`${baseUrl}/logo.png`);
   assert.equal(image.status, 200);
   assert.match(image.headers.get('content-type') || '', /image\/png/);
 
-  const client = await fetch(`${baseUrl}/js/chardho-api.js`);
-  assert.equal(client.status, 200);
+  const icon = await fetch(`${baseUrl}/icon-192.png`);
+  assert.equal(icon.status, 200);
+  assert.match(icon.headers.get('content-type') || '', /image\/png/);
 
   const manifest = await fetch(`${baseUrl}/manifest.webmanifest`);
   assert.equal(manifest.status, 200);
   assert.match(manifest.headers.get('content-type') || '', /manifest\+json/);
   const manifestJson = await manifest.json();
   assert.equal(manifestJson.display, 'standalone');
+  for (const shortcut of manifestJson.shortcuts) {
+    assert.match(shortcut.url, /^\/(courses|verify|portal\/student)$/);
+  }
 
-  const icon = await fetch(`${baseUrl}/icon-192.png`);
-  assert.equal(icon.status, 200);
-  assert.match(icon.headers.get('content-type') || '', /image\/png/);
+  // Client-side routes must return the shell, not a 404.
+  for (const route of ['/courses', '/courses/fs-web', '/verify?credential=CHARDHO-FS-2026-8841', '/portal/student', '/portals']) {
+    const response = await fetch(baseUrl + route, { headers: { accept: 'text/html' } });
+    assert.equal(response.status, 200, `${route} should serve the SPA shell`);
+    assert.match(await response.text(), /<div id="root"/);
+  }
 
-  const shortcut = await fetch(`${baseUrl}/index1.html?page=verify`);
-  assert.equal(shortcut.status, 200);
+  // API 404s stay JSON, never the SPA shell.
+  const missing = await fetch(`${baseUrl}/api/definitely-not-a-route`);
+  assert.equal(missing.status, 404);
+  assert.equal((await missing.json()).error.code, 'not_found');
 });

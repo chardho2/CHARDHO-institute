@@ -75,7 +75,10 @@ export const config = Object.freeze({
 
   dbPath,
   repoRoot,
+  // Brand images, icons and the manifest live at the repo root.
   staticDir: repoRoot,
+  // The React frontend (Vite) builds into web/site; Express serves it with SPA fallback.
+  webDistDir: resolve(repoRoot, 'web/site'),
 
   jwtSecret: resolveJwtSecret(),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '12h',

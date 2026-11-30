@@ -1,0 +1,816 @@
+import { useMemo, useState } from 'react';
+import {
+  Archive,
+  Award,
+  BadgeCheck,
+  Check,
+  CircleDollarSign,
+  Database,
+  Inbox,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import { api } from '../../lib/api';
+import { useApi, useDebounced } from '../../lib/hooks';
+import { formatDate, formatDateTime, money } from '../../lib/format';
+import { useAuth } from '../../context/AuthProvider';
+import { useToast } from '../../context/ToastProvider';
+import PortalLogin from '../../components/PortalLogin';
+import PortalShell from '../../components/PortalShell';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  Modal,
+  Select,
+  Spinner,
+  Stat,
+  Textarea,
+} from '../../components/ui';
+import { cx } from '../../lib/format';
+
+const statuses = ['All', 'pending', 'verified', 'cancelled'];
+
+function EnrollmentActions({ row, onUpdate }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {row.status !== 'verified' && (
+        <Button size="sm" variant="success" onClick={() => onUpdate(row, 'verified')}>
+          <Check className="h-3 w-3" aria-hidden="true" />
+          Verify
+        </Button>
+      )}
+      {row.status !== 'cancelled' && (
+        <Button size="sm" variant="ghost" onClick={() => onUpdate(row, 'cancelled')}>
+          <X className="h-3 w-3 text-rose-500" aria-hidden="true" />
+          Cancel
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function AdminDashboard({ user }) {
+  const { logout } = useAuth();
+  const { push } = useToast();
+  const [tab, setTab] = useState('overview');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounced(search, 200);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [courseModal, setCourseModal] = useState(false);
+  const [certificateModal, setCertificateModal] = useState(false);
+  const [busy, setBusy] = useState(null);
+
+  const summary = useApi('/api/admin/summary', { refreshKey });
+  const enrollments = useApi('/api/admin/enrollments?limit=100', { refreshKey });
+  const courses = useApi('/api/admin/courses', { refreshKey });
+  const certificates = useApi('/api/admin/certificates?limit=100', { refreshKey });
+  const enquiries = useApi('/api/admin/enquiries?limit=100', { refreshKey });
+  const database = useApi('/api/admin/database', { refreshKey });
+
+  const refreshAll = () => setRefreshKey((value) => value + 1);
+
+  const enrollmentRows = enrollments.data || [];
+  const filteredEnrollments = useMemo(() => {
+    const needle = debouncedSearch.trim().toLowerCase();
+    return enrollmentRows.filter((row) => {
+      const matchesStatus = statusFilter === 'All' || row.status === statusFilter;
+      const matchesSearch =
+        !needle ||
+        row.studentName.toLowerCase().includes(needle) ||
+        row.courseTitle.toLowerCase().includes(needle) ||
+        row.phone.toLowerCase().includes(needle) ||
+        row.reference.toLowerCase().includes(needle);
+      return matchesStatus && matchesSearch;
+    });
+  }, [enrollmentRows, statusFilter, debouncedSearch]);
+
+  const courseRows = courses.data || [];
+  const certificateRows = certificates.data || [];
+  const enquiryRows = enquiries.data || [];
+  const stats = summary.data;
+
+  const updateEnrollment = async (row, status) => {
+    setBusy(row.id);
+    try {
+      await api.patch(`/api/admin/enrollments/${row.id}`, { status });
+      push(`${row.studentName} marked ${status}.`, 'success');
+      refreshAll();
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const updateEnquiry = async (row, status) => {
+    setBusy(row.id);
+    try {
+      await api.patch(`/api/admin/enquiries/${row.id}`, { status });
+      push(`Enquiry from ${row.name} marked ${status}.`, 'success');
+      refreshAll();
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleCourse = async (course) => {
+    setBusy(course.id);
+    try {
+      await api.patch(`/api/admin/courses/${course.id}`, { isPublished: !course.isPublished });
+      push(`“${course.title}” ${course.isPublished ? 'archived from' : 'published to'} the catalog.`, 'success');
+      refreshAll();
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const archiveCourse = async (course) => {
+    if (!window.confirm(`Archive “${course.title}”? It disappears from the public catalog.`)) return;
+    setBusy(course.id);
+    try {
+      await api.del(`/api/admin/courses/${course.id}`);
+      push('Course archived.', 'success');
+      refreshAll();
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const revokeCertificate = async (certificate) => {
+    if (!window.confirm(`Revoke ${certificate.credentialId}? Public verification will fail.`)) return;
+    setBusy(certificate.credentialId);
+    try {
+      await api.patch(`/api/admin/certificates/${certificate.credentialId}/revoke`);
+      push('Certificate revoked.', 'success');
+      refreshAll();
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const tabs = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'enrollments', label: 'Enrollments', count: enrollmentRows.length },
+    { id: 'catalog', label: 'Catalog', count: courseRows.length },
+    { id: 'certificates', label: 'Certificates', count: certificateRows.length },
+    { id: 'enquiries', label: 'Enquiries', count: enquiryRows.length },
+    { id: 'database', label: 'Database' },
+  ];
+
+  return (
+    <PortalShell
+      user={user}
+      eyebrow="Admin command"
+      title="Campus control room"
+      description={`${user.email} · full administrative access`}
+      tabs={tabs}
+      active={tab}
+      onTab={setTab}
+      onLogout={logout}
+      actions={
+        <Button variant="secondary" size="sm" onClick={refreshAll}>
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          Refresh
+        </Button>
+      }
+    >
+      {summary.error && (
+        <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-700 dark:text-rose-300">
+          {summary.error.message}
+        </p>
+      )}
+
+      {summary.loading && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="skeleton h-28" />
+          ))}
+        </div>
+      )}
+
+      {!summary.loading && stats && tab === 'overview' && (
+        <div className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="Verified revenue" value={money(stats.revenueInr)} hint="Confirmed enrollments" icon={CircleDollarSign} />
+            <Stat label="Enrollments" value={stats.enrollments} hint={`${stats.pendingEnrollments} pending`} icon={Users} />
+            <Stat label="Active certificates" value={stats.activeCertificates} hint="Publicly verifiable" icon={Award} />
+            <Stat label="New enquiries" value={stats.newEnquiries} hint="Awaiting a call" icon={Inbox} />
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-3">
+            <section className="card space-y-3 p-5 lg:col-span-2">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">Recent enrollments</h2>
+                <button
+                  type="button"
+                  onClick={() => setTab('enrollments')}
+                  className="text-[11px] font-extrabold text-brand-600 dark:text-accent-400"
+                >
+                  Open queue
+                </button>
+              </div>
+              {stats.recentEnrollments.length === 0 && (
+                <EmptyState icon={Users} title="No enrollments yet" description="Public reservations will appear here in real time." />
+              )}
+              <ul className="divide-y divide-slate-100 dark:divide-white/5">
+                {stats.recentEnrollments.map((row) => (
+                  <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                    <div>
+                      <p className="text-xs font-extrabold text-slate-900 dark:text-white">{row.studentName}</p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                        {row.courseTitle} · {row.track} · {formatDateTime(row.createdAt)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-black text-slate-900 dark:text-white">{money(row.amount)}</span>
+                      <Badge tone={row.status === 'verified' ? 'success' : row.status === 'cancelled' ? 'danger' : 'gold'}>
+                        {row.status}
+                      </Badge>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <div className="space-y-4">
+              <section className="card space-y-3 p-5">
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">Quick actions</h2>
+                <Button className="w-full" size="sm" onClick={() => setCourseModal(true)}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add a course
+                </Button>
+                <Button variant="secondary" className="w-full" size="sm" onClick={() => setCertificateModal(true)}>
+                  <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                  Issue a certificate
+                </Button>
+                <Button variant="ghost" className="w-full" size="sm" onClick={() => setTab('database')}>
+                  <Database className="h-3.5 w-3.5" aria-hidden="true" />
+                  Inspect the database
+                </Button>
+              </section>
+              <section className="card space-y-2 p-5">
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">Placement mix</h2>
+                <p className="font-display text-2xl font-black text-brand-700 dark:text-accent-300">
+                  {stats.placementRatio}%
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  of verified enrollments are on the With-Placements track.
+                </p>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-brand-600 to-accent-500"
+                    style={{ width: `${stats.placementRatio}%` }}
+                  />
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'enrollments' && (
+        <section className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter by status">
+              {statuses.map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  role="tab"
+                  aria-selected={statusFilter === status}
+                  onClick={() => setStatusFilter(status)}
+                  className={cx(
+                    'rounded-xl px-3 py-1.5 text-[11px] font-extrabold capitalize transition',
+                    statusFilter === status
+                      ? 'bg-slate-900 text-white dark:bg-white dark:text-ink-950'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300',
+                  )}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+            <div className="relative sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+              <label htmlFor="admin-search" className="sr-only">Search enrollments</label>
+              <Input
+                id="admin-search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Name, program, phone or reference"
+                className="pl-9"
+              />
+            </div>
+          </div>
+
+          <div className="card overflow-hidden">
+            {enrollments.loading ? (
+              <div className="space-y-3 p-5">
+                {Array.from({ length: 5 }).map((_, index) => (
+                  <div key={index} className="skeleton h-10" />
+                ))}
+              </div>
+            ) : filteredEnrollments.length === 0 ? (
+              <div className="p-5">
+                <EmptyState icon={Users} title="No enrollments match" description="Change the status filter or clear the search." />
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left text-xs">
+                  <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:bg-white/5 dark:text-slate-400">
+                    <tr>
+                      <th className="px-4 py-3 font-extrabold">Student</th>
+                      <th className="px-4 py-3 font-extrabold">Program</th>
+                      <th className="px-4 py-3 font-extrabold">Amount</th>
+                      <th className="px-4 py-3 font-extrabold">Status</th>
+                      <th className="px-4 py-3 font-extrabold">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                    {filteredEnrollments.map((row) => (
+                      <tr key={row.id} className="align-top">
+                        <td className="px-4 py-3">
+                          <p className="font-extrabold text-slate-900 dark:text-white">{row.studentName}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">{row.phone}</p>
+                          <p className="font-mono text-[10px] text-slate-400">{row.reference}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-slate-800 dark:text-slate-200">{row.courseTitle}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">{row.track}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-black text-slate-900 dark:text-white">{money(row.amount)}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">{row.paymentMethod}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone={row.status === 'verified' ? 'success' : row.status === 'cancelled' ? 'danger' : 'gold'}>
+                            {row.status}
+                          </Badge>
+                          <p className="mt-1 text-[10px] text-slate-400">{formatDate(row.createdAt)}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          {busy === row.id ? <Spinner /> : <EnrollmentActions row={row} onUpdate={updateEnrollment} />}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {tab === 'catalog' && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">Catalog control</h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {courseRows.filter((course) => course.isPublished).length} published · {courseRows.length} total
+              </p>
+            </div>
+            <Button size="sm" onClick={() => setCourseModal(true)}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Add course
+            </Button>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            {courseRows.map((course) => (
+              <article key={course.id} className="card flex flex-col gap-3 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">{course.title}</h3>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      {course.id} · {course.category} · {course.duration}
+                    </p>
+                  </div>
+                  <Badge tone={course.isPublished ? 'success' : 'slate'}>
+                    {course.isPublished ? 'Live' : 'Archived'}
+                  </Badge>
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                  <span>Placements <b className="text-slate-900 dark:text-white">{money(course.withPlacements)}</b></span>
+                  <span>No placements <b className="text-slate-900 dark:text-white">{money(course.withoutPlacements)}</b></span>
+                </div>
+                <p className="line-clamp-2 text-[11px] text-slate-500 dark:text-slate-400">{course.summary}</p>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => toggleCourse(course)} disabled={busy === course.id}>
+                    {course.isPublished ? 'Unpublish' : 'Publish'}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => archiveCourse(course)} disabled={busy === course.id}>
+                    <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                    Archive
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {tab === 'certificates' && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">Credential registry</h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {certificateRows.length} credentials · every ID verifies publicly.
+              </p>
+            </div>
+            <Button size="sm" onClick={() => setCertificateModal(true)}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Issue certificate
+            </Button>
+          </div>
+
+          <div className="card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[700px] text-left text-xs">
+                <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:bg-white/5 dark:text-slate-400">
+                  <tr>
+                    <th className="px-4 py-3 font-extrabold">Credential</th>
+                    <th className="px-4 py-3 font-extrabold">Student</th>
+                    <th className="px-4 py-3 font-extrabold">Program</th>
+                    <th className="px-4 py-3 font-extrabold">Status</th>
+                    <th className="px-4 py-3 font-extrabold">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                  {certificateRows.map((certificate) => (
+                    <tr key={certificate.credentialId}>
+                      <td className="px-4 py-3 font-mono text-[11px] font-bold text-slate-900 dark:text-white">
+                        {certificate.credentialId}
+                        <p className="font-sans text-[10px] font-normal text-slate-400">{certificate.issuedOn}</p>
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">{certificate.studentName}</td>
+                      <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
+                        {certificate.course}
+                        <p className="text-[10px] text-slate-400">{certificate.grade}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge tone={certificate.status === 'active' ? 'success' : 'danger'}>{certificate.status}</Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        {certificate.status === 'active' ? (
+                          <Button size="sm" variant="ghost" onClick={() => revokeCertificate(certificate)} disabled={busy === certificate.credentialId}>
+                            Revoke
+                          </Button>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">Closed</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {tab === 'enquiries' && (
+        <section className="space-y-3">
+          {enquiryRows.length === 0 && (
+            <EmptyState icon={Inbox} title="No enquiries yet" description="Counselling requests from the contact page land here." />
+          )}
+          {enquiryRows.map((enquiry) => (
+            <article key={enquiry.id} className="card space-y-2 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{enquiry.name}</h3>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    {enquiry.phone}
+                    {enquiry.email ? ` · ${enquiry.email}` : ''} · {formatDateTime(enquiry.createdAt)}
+                  </p>
+                </div>
+                <Badge tone={enquiry.status === 'new' ? 'brand' : enquiry.status === 'contacted' ? 'gold' : 'slate'}>
+                  {enquiry.status}
+                </Badge>
+              </div>
+              {enquiry.course && (
+                <p className="text-[11px] font-bold text-brand-700 dark:text-accent-300">{enquiry.course}</p>
+              )}
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">{enquiry.message}</p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {['new', 'contacted', 'closed'].map((status) => (
+                  <Button
+                    key={status}
+                    size="sm"
+                    variant={enquiry.status === status ? 'primary' : 'secondary'}
+                    onClick={() => updateEnquiry(enquiry, status)}
+                    disabled={busy === enquiry.id || enquiry.status === status}
+                  >
+                    {status}
+                  </Button>
+                ))}
+                <Button href={`tel:${enquiry.phone.replace(/[^\d+]/g, '')}`} size="sm" variant="ghost">
+                  Call
+                </Button>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
+
+      {tab === 'database' && (
+        <section className="space-y-4">
+          <div className="card space-y-3 p-5">
+            <div className="flex items-center gap-2">
+              <Database className="h-5 w-5 text-brand-600 dark:text-accent-400" aria-hidden="true" />
+              <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">Installed database</h2>
+            </div>
+            {database.loading && <div className="skeleton h-20" />}
+            {database.data && (
+              <>
+                <dl className="grid gap-3 text-xs sm:grid-cols-4">
+                  <div>
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Engine</dt>
+                    <dd className="mt-0.5 font-bold text-slate-900 dark:text-white">{database.data.engine}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Version</dt>
+                    <dd className="mt-0.5 font-bold text-slate-900 dark:text-white">{database.data.version}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Size</dt>
+                    <dd className="mt-0.5 font-bold text-slate-900 dark:text-white">
+                      {database.data.sizeBytes ? `${Math.round(database.data.sizeBytes / 1024)} KB` : '—'}
+                    </dd>
+                  </div>
+                  <div className="sm:col-span-1">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Tables</dt>
+                    <dd className="mt-0.5 font-bold text-slate-900 dark:text-white">
+                      {Object.keys(database.data.tables).length}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-[10px] text-slate-500 dark:bg-white/5 dark:text-slate-400">
+                  {database.data.path}
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {Object.entries(database.data.tables).map(([table, count]) => (
+                    <div key={table} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 dark:bg-white/5">
+                      <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">{table}</span>
+                      <span className="text-xs font-black text-slate-900 dark:text-white">{count}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+          <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            The site runs on a real SQLite database (WAL mode) with hashed passwords, revocable
+            sessions and hashed OTPs. Course, enrollment, certificate and enquiry records are durable
+            across restarts.
+          </p>
+        </section>
+      )}
+
+      <CourseModal
+        open={courseModal}
+        onClose={() => setCourseModal(false)}
+        onCreated={() => {
+          setCourseModal(false);
+          refreshAll();
+        }}
+      />
+      <CertificateModal
+        open={certificateModal}
+        onClose={() => setCertificateModal(false)}
+        courses={courseRows}
+        onCreated={() => {
+          setCertificateModal(false);
+          refreshAll();
+        }}
+      />
+    </PortalShell>
+  );
+}
+
+function CourseModal({ open, onClose, onCreated }) {
+  const { push } = useToast();
+  const [form, setForm] = useState({
+    title: '',
+    category: 'Development',
+    duration: '6 Months',
+    instructor: '',
+    withPlacements: 29999,
+    withoutPlacements: 7999,
+    summary: '',
+    modules: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const payload = await api.post('/api/admin/courses', {
+        title: form.title.trim(),
+        category: form.category,
+        duration: form.duration,
+        instructor: form.instructor.trim(),
+        withPlacements: Number(form.withPlacements),
+        withoutPlacements: Number(form.withoutPlacements),
+        summary: form.summary.trim(),
+        modules: form.modules.split('\n').map((line) => line.trim()).filter(Boolean),
+        isPublished: true,
+      });
+      push(payload.message || 'Course added.', 'success');
+      setForm({
+        title: '',
+        category: 'Development',
+        duration: '6 Months',
+        instructor: '',
+        withPlacements: 29999,
+        withoutPlacements: 7999,
+        summary: '',
+        modules: '',
+      });
+      onCreated();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="Add a course" description="Publishes immediately to the public catalog." size="lg">
+      <form onSubmit={submit} className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Title" htmlFor="new-course-title">
+            <Input id="new-course-title" value={form.title} onChange={update('title')} placeholder="Generative AI Engineering" required />
+          </Field>
+          <Field label="Category" htmlFor="new-course-category">
+            <Select id="new-course-category" value={form.category} onChange={update('category')}>
+              {['Development', 'Data', 'Core CS', 'Marketing', 'Animation', 'Security'].map((category) => (
+                <option key={category} value={category}>{category}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Duration" htmlFor="new-course-duration">
+            <Input id="new-course-duration" value={form.duration} onChange={update('duration')} placeholder="6 Months" required />
+          </Field>
+          <Field label="Lead mentor" htmlFor="new-course-instructor">
+            <Input id="new-course-instructor" value={form.instructor} onChange={update('instructor')} placeholder="T. Divya" required />
+          </Field>
+          <Field label="Fee · with placements (₹)" htmlFor="new-course-fee-a">
+            <Input id="new-course-fee-a" type="number" inputMode="numeric" min="0" value={form.withPlacements} onChange={update('withPlacements')} required />
+          </Field>
+          <Field label="Fee · without placements (₹)" htmlFor="new-course-fee-b">
+            <Input id="new-course-fee-b" type="number" inputMode="numeric" min="0" value={form.withoutPlacements} onChange={update('withoutPlacements')} required />
+          </Field>
+        </div>
+        <Field label="Summary" htmlFor="new-course-summary">
+          <Textarea id="new-course-summary" value={form.summary} onChange={update('summary')} placeholder="What students will be able to do at the end." />
+        </Field>
+        <Field label="Modules" htmlFor="new-course-modules" hint="One module per line. These appear on the course page and in the syllabus PDF.">
+          <Textarea id="new-course-modules" value={form.modules} onChange={update('modules')} placeholder={'Foundations of the web\nReact & state patterns\nAPIs and databases'} />
+        </Field>
+        {error && (
+          <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+            {error}
+          </p>
+        )}
+        <Button type="submit" className="w-full" disabled={busy}>
+          {busy ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+          {busy ? 'Publishing…' : 'Publish course'}
+        </Button>
+      </form>
+    </Modal>
+  );
+}
+
+function CertificateModal({ open, onClose, courses, onCreated }) {
+  const { push } = useToast();
+  const [form, setForm] = useState({
+    studentName: '',
+    courseId: '',
+    grade: 'A+ (Distinction)',
+    studentEmail: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError(null);
+    if (!form.courseId) return setError('Select the completed program.');
+    setBusy(true);
+    try {
+      const payload = await api.post('/api/admin/certificates', {
+        studentName: form.studentName.trim(),
+        courseId: form.courseId,
+        grade: form.grade.trim() || 'A+ (Distinction)',
+        studentEmail: form.studentEmail.trim() || undefined,
+      });
+      push(payload.message || 'Certificate issued.', 'success');
+      setForm({ studentName: '', courseId: '', grade: 'A+ (Distinction)', studentEmail: '' });
+      onCreated();
+      return undefined;
+    } catch (err) {
+      setError(err.message);
+      return undefined;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="Issue a certificate" description="Creates a publicly verifiable credential ID.">
+      <form onSubmit={submit} className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Student name" htmlFor="cert-student">
+            <Input id="cert-student" value={form.studentName} onChange={update('studentName')} placeholder="Anusha Reddy" required />
+          </Field>
+          <Field label="Program" htmlFor="cert-course">
+            <Select id="cert-course" value={form.courseId} onChange={update('courseId')} required>
+              <option value="">Select program</option>
+              {courses.map((course) => (
+                <option key={course.id} value={course.id}>{course.title}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Grade / standing" htmlFor="cert-grade">
+            <Input id="cert-grade" value={form.grade} onChange={update('grade')} />
+          </Field>
+          <Field label="Student email (optional)" htmlFor="cert-email" hint="Links the credential to a student portal account.">
+            <Input id="cert-email" type="email" value={form.studentEmail} onChange={update('studentEmail')} placeholder="anusha.reddy@chardho.com" />
+          </Field>
+        </div>
+        {error && (
+          <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+            {error}
+          </p>
+        )}
+        <Button type="submit" className="w-full" disabled={busy}>
+          {busy ? <Spinner /> : <BadgeCheck className="h-4 w-4" aria-hidden="true" />}
+          {busy ? 'Issuing…' : 'Issue credential'}
+        </Button>
+      </form>
+    </Modal>
+  );
+}
+
+export default function AdminPortal() {
+  const { user, ready } = useAuth();
+  if (!ready) {
+    return (
+      <div className="container-page flex min-h-[45vh] items-center justify-center">
+        <Spinner className="h-6 w-6 text-brand-600 dark:text-accent-400" />
+        <span className="sr-only">Restoring your campus session…</span>
+      </div>
+    );
+  }
+  if (ready && !user) {
+    return (
+      <PortalLogin
+        role="admin"
+        title="Full control of the Hindupur campus."
+        subtitle="Administrator sign-in requires the campus password and the director’s office PIN."
+        icon={ShieldCheck}
+        bullets={['Enrollment verification queue', 'Catalog & certificate control', 'Live revenue and database health']}
+        demo={{ identifier: 'admin@chardho.com', password: 'admin123', pin: '5152' }}
+      />
+    );
+  }
+  if (user && user.role !== 'admin') {
+    return (
+      <div className="container-page py-16 text-center">
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          You are signed in as {user.role}. Administrative tools are restricted to admin accounts.
+        </p>
+        <Button to={`/portal/${user.role}/dashboard`} className="mt-4" size="sm">
+          Go to your portal
+        </Button>
+      </div>
+    );
+  }
+  return user ? <AdminDashboard user={user} /> : null;
+}

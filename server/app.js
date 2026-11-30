@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
@@ -21,8 +21,8 @@ export function createApp() {
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
 
-  // The site loads Tailwind, Font Awesome, Google Fonts and jsPDF from CDNs and
-  // uses inline handlers, so a strict CSP here would break the existing pages.
+  // The React bundle is served from this origin and the only third party is
+  // Google Fonts; the inline theme bootstrap script rules out a strict CSP here.
   // Framing is allowed so the app can also run inside hosted preview panels;
   // re-enable frameguard if clickjacking protection is required. Other helmet
   // protections stay on; tighten CSP/framing at the reverse proxy if needed.
@@ -125,25 +125,45 @@ export function createApp() {
 
   app.use('/api', apiNotFound);
 
-  // ---------------------------------------------------------------- Static site
-  const sendIndex = (_req, res) => {
-    res.set('Cache-Control', 'no-cache');
-    res.sendFile(resolve(config.staticDir, 'index1.html'));
-  };
-  app.get(['/', '/index.html', '/index1.html'], sendIndex);
+  // ------------------------------------------------------- React app (Vite build)
+  const indexPath = resolve(config.webDistDir, 'index.html');
 
   app.get('/manifest.webmanifest', (_req, res) => {
     res.type('application/manifest+json');
     res.sendFile(resolve(config.staticDir, 'manifest.webmanifest'));
   });
 
-  app.use('/js', express.static(resolve(config.staticDir, 'js'), { maxAge: '1h' }));
+  // Hashed bundles are immutable; everything else in the build is index.html.
+  app.use(
+    express.static(config.webDistDir, {
+      index: false,
+      maxAge: '1y',
+      immutable: true,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
+      },
+    }),
+  );
 
-  // Root-level images used by the catalog and certificate preview.
+  // Root-level brand images used by the catalog, icons and certificate preview.
   app.get(/^\/([A-Za-z0-9._-]+\.(?:png|jpe?g|webp|svg|ico|gif))$/, (req, res, next) => {
     res.sendFile(resolve(config.staticDir, req.params[0]), (err) => {
       if (err) next();
     });
+  });
+
+  // Single-page-app fallback: client-side routes such as /courses/fs-web and
+  // /portal/student are handled by React Router.
+  app.get(/.*/, (req, res, next) => {
+    if (!req.accepts('html')) return next();
+    if (!existsSync(indexPath)) {
+      return res
+        .status(503)
+        .type('text/plain')
+        .send('The React frontend is not built yet. Run `npm run build` and restart the server.');
+    }
+    res.set('Cache-Control', 'no-cache');
+    return res.sendFile(indexPath);
   });
 
   app.use((req, res) => {

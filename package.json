@@ -4,11 +4,15 @@
   "description": "Chardho Aspire Institute website and backend API",
   "main": "server/index.js",
   "scripts": {
+    "dev": "vite --config web/vite.config.js",
+    "dev:api": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "build": "vite build --config web/vite.config.js",
+    "preview": "vite preview --config web/vite.config.js",
+    "prestart": "npm run build",
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
-    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
-    "test": "NODE_ENV=test JWT_SECRET=test-secret-not-for-production DB_PATH=:memory: node --disable-warning=ExperimentalWarning --test tests/api.test.js tests/frontend.test.js tests/responsive.test.js",
+    "pretest": "npm run build",
+    "test": "NODE_ENV=test JWT_SECRET=test-secret-not-for-production DB_PATH=:memory: node --disable-warning=ExperimentalWarning --test tests/api.test.js tests/frontend.test.js",
     "db:reset": "node --disable-warning=ExperimentalWarning server/scripts/reset-db.js",
-    "extract:seed": "node server/scripts/extract-seed.mjs",
     "create-admin": "node --disable-warning=ExperimentalWarning server/scripts/create-admin.js",
     "db:stats": "node --disable-warning=ExperimentalWarning server/scripts/db-stats.js",
     "seed:demo": "node --disable-warning=ExperimentalWarning server/scripts/seed-demo.js"
@@ -36,6 +40,11 @@
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^1.84.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
     "zod": "^4.6.7"
   },
   "private": true,
@@ -44,6 +53,9 @@
     "node": ">=22.5"
   },
   "devDependencies": {
-    "jsdom": "^31.0.1"
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.3.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.0"
   }
 }

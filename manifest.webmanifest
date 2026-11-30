@@ -1,18 +1,26 @@
 {
-  "name": "Chardho Aspire Institute — Hindupur",
+  "name": "Chardho Aspire Institute \u2014 Hindupur",
   "short_name": "Chardho",
   "description": "Career-focused software, AI, data, cloud and design programs in Hindupur with placement drives and verified digital certificates.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui", "browser"],
+  "display_override": [
+    "standalone",
+    "minimal-ui",
+    "browser"
+  ],
   "orientation": "any",
   "background_color": "#f8fafc",
   "theme_color": "#0f172a",
   "lang": "en-IN",
   "dir": "ltr",
-  "categories": ["education", "training", "productivity"],
+  "categories": [
+    "education",
+    "training",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "icon-192.png",
@@ -38,19 +46,19 @@
       "name": "Courses & Fees",
       "short_name": "Courses",
       "description": "Browse programs, dual fee tracks and syllabi",
-      "url": "/index1.html?page=courses"
+      "url": "/courses"
     },
     {
       "name": "Verify Certificate",
       "short_name": "Verify",
       "description": "Check a Chardho credential online",
-      "url": "/index1.html?page=verify"
+      "url": "/verify"
     },
     {
       "name": "Student Portal",
       "short_name": "Student",
       "description": "Sign in to the student learning portal",
-      "url": "/index1.html?page=student"
+      "url": "/portal/student"
     }
   ]
 }

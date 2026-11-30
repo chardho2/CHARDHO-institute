@@ -1,18 +1,19 @@
-# Chardho Aspire Institute — Website + Backend
+# Chardho Aspire Institute — React site + campus API
 
-The Hindupur campus site (`index1.html`) was a single static page: courses, fees,
-faculty, certificate verification, enrollments, a contact form and three portal
-logins were all simulated in the browser. This repository now also contains a
-real backend that serves the site and persists every one of those actions.
+The Hindupur campus platform: a **React 19 + Vite** frontend (premium light/dark
+design, installable PWA) on top of a real **Express + SQLite** backend that
+persists the catalog, faculty, enrollments, certificates, enquiries, notes and
+the three role portals.
 
+- **Frontend:** React 19, React Router 7, Vite 8, Tailwind CSS 4, lucide-react,
+  jsPDF (lazy-loaded for syllabus and certificate PDFs)
 - **Runtime:** Node.js 22.5+ (uses the built-in `node:sqlite`)
-- **Framework:** Express 4
-- **Database:** SQLite (single file, WAL mode)
-- **Auth:** bcrypt password hashes + JWT access tokens with revocable sessions
-- **Validation:** Zod schemas on every write endpoint
-- **Frontend integration:** `js/chardho-api.js` upgrades the existing demo
-  handlers to API calls, and falls back to the original offline behaviour if the
-  API is unreachable.
+- **Backend:** Express 4, Zod validation on every write
+- **Database:** SQLite (single file, WAL mode, 10 tables)
+- **Auth:** bcrypt password hashes + JWT access tokens with revocable sessions,
+  HMAC-hashed OTPs, campus PIN for admin
+- **Serving:** Express serves the Vite build (`web/site`) with SPA fallback, so
+  `/courses/fs-web`, `/verify` and `/portal/student` are real URLs
 
 ---
 
@@ -20,79 +21,125 @@ real backend that serves the site and persists every one of those actions.
 
 ```bash
 npm install
-cp .env.example .env        # optional in development; sane defaults exist
-npm run dev                 # or: npm start
+cp .env.example .env          # optional in development; sane defaults exist
+npm run dev:api               # terminal 1 — API + database on :3000
+npm run dev                   # terminal 2 — Vite dev server on :5173 (proxies /api)
 ```
 
-Open <http://localhost:3000>. The API is served from the same origin at `/api`.
+Open <http://localhost:5173>. For a single-origin production-style run:
+
+```bash
+npm start                     # builds the React app, then serves it + /api on :3000
+```
 
 The first boot creates `server/data/chardho.db` and seeds the 13 courses, 9
 faculty profiles, 3 announcements, demo enrollments, certificates and accounts.
 
 ### Demo accounts (development / demo mode only)
 
-| Portal  | Email                 | Password     | Extra                          |
-| ------- | --------------------- | ------------ | ------------------------------ |
-| Student | `student@chardho.com` | `student123` | Roll ID `HDP-2026-104`, OTP `515201` |
-| Faculty | `faculty@chardho.com` | `mentor123`  | Any department in the picker   |
-| Admin   | `admin@chardho.com`   | `admin123`   | Campus PIN `5152`              |
+| Portal  | Email                 | Password     | Extra                                 |
+| ------- | --------------------- | ------------ | ------------------------------------- |
+| Student | `student@chardho.com` | `student123` | Roll ID `HDP-2026-104`, OTP `515201`  |
+| Faculty | `faculty@chardho.com` | `mentor123`  | Assigned to the Full-Stack programs   |
+| Admin   | `admin@chardho.com`   | `admin123`   | Campus PIN `5152`                     |
 
 These accounts are **not created when `NODE_ENV=production`** unless
 `DEMO_MODE=false` is explicitly overridden. See [Going to production](#going-to-production).
 
 ---
 
+## Pages
+
+| Route | What it does |
+| ----- | ------------ |
+| `/` | Hero, live noticeboard, featured programs, outcomes, FAQ, campus CTA |
+| `/courses` | Full catalog with search and category filters |
+| `/courses/:id` | Syllabus, dual fee tracks, seat reservation, syllabus PDF |
+| `/faculty` | Public mentor directory from the database |
+| `/verify` | Public credential registry (`?credential=CHARDHO-…` deep links) |
+| `/contact` | Counselling request form + campus details |
+| `/portals` | Portal chooser |
+| `/portal/student` | Sign in (password or OTP) → dashboard, notes, certificates |
+| `/portal/faculty` | Sign in → publish notes, batch students, profile |
+| `/portal/admin` | Password + PIN → KPIs, enrollments, catalog, certificates, enquiries, database |
+
+The three dashboards are protected by role: a signed-in student opening the admin
+portal sees an explanation rather than any administrative data.
+
+---
+
 ## Project structure
 
 ```
-index1.html                 The site (now served by Express, wiring via js/chardho-api.js)
+web/                        React frontend (Vite root)
+  index.html                Document shell: metadata, fonts, theme bootstrap
+  vite.config.js            Root web/, build → web/site, /api proxy, allowed hosts
+  src/
+    main.jsx                Providers + BrowserRouter + mount
+    App.jsx                 Route table
+    index.css               Tailwind v4 theme tokens, dark variant, components
+    components/             Header, Footer, Layout, UI kit, cards, modals, shell
+    context/                Theme, Toast and Auth providers
+    lib/                    API client, hooks, formatters, PDF generators
+    pages/                  Home, Courses, Detail, Faculty, Verify, Contact…
+    pages/portals/          Student, Faculty and Admin workspaces
 manifest.webmanifest        PWA manifest (installable on Android/iOS/desktop)
-icon-192.png, icon-512.png  Install icons (maskable), apple-touch-icon.png, favicons
-js/chardho-api.js           Browser API client + graceful offline fallback
+icon-192.png, icon-512.png  Install icons (incl. maskable), apple-touch-icon, favicons
+*.webp, *.png               Course and brand imagery served from the repo root
 docs/DATABASE.md            Schema, ERD, queries, backup and engine-switch guide
 server/
-  index.js                  Bootstrap: seed, purge sessions, listen, graceful shutdown
-  app.js                    Express app: API routers, static site, error handling
-  config.js                 Environment parsing + JWT secret handling
+  index.js                  Bootstrap: seed, purge sessions, listen, shutdown
+  app.js                    Express app: API routers, React build + SPA fallback
+  config.js                 Environment parsing, JWT secret, webDistDir
   db.js                     SQLite connection, schema, query helpers, transactions
   schema.sql                Tables and indexes
-  seed.js, seed-data.json   First-boot data extracted from the original page
+  seed.js, seed-data.json   First-boot campus catalog
   routes/                   public, auth, student, faculty, admin
   middleware/               auth, validation, rate limiting, error handling
   lib/                      passwords, tokens, OTP, IDs, serializers, errors
-  scripts/                  seed extraction, DB reset, demo cohort, DB stats, admin bootstrap
+  scripts/                  DB reset, demo cohort, DB stats, admin bootstrap
 tests/
-  api.test.js               HTTP contract, auth, RBAC, validation, hardening
-  frontend.test.js          jsdom end-to-end: real page + real API
+  api.test.js               HTTP contract, auth, RBAC, validation, static serving
+  frontend.test.js          React build, routing, API wiring, a11y, PWA checks
 ```
 
 ---
 
-## Multi-device support
+## Design system
 
-The page is responsive (Tailwind breakpoints at 640/768/1024px) and hardened for
-real devices rather than just narrow browser windows:
+The UI is built as a small design system rather than page-by-page CSS:
+
+- **Tokens** in `web/src/index.css` (`@theme`): brand indigo, cyan accent, gold,
+  a dedicated near-black `ink` scale, Inter for UI and Sora for display.
+- **Dark mode** via a `.dark` class on `<html>`; the saved theme is applied by an
+  inline script before first paint so there is no flash. The toggle lives in the
+  header on every device.
+- **Components:** gradient primary / secondary / gold buttons, badges, stat
+  cards, skeletons with shimmer, empty states, glass sticky header, focus-trapped
+  dialogs, toast stack, reveal animations.
+- **Course cards** show both fee tracks side by side; the detail page explains
+  what each track includes and carries the chosen track into the enrollment modal.
+- **Loading and failure states** exist for every fetch (skeletons or retry copy),
+  plus an error boundary that keeps the rest of the site usable.
+
+### Devices and accessibility
 
 | Concern | Handling |
 | --- | --- |
-| Notched phones | `viewport-fit=cover` + `env(safe-area-inset-*)` on the utility bar, footer and toasts |
-| Mobile browser chrome | dialogs size against `100dvh`, so address-bar collapse cannot clip them |
+| Notched phones | `viewport-fit=cover` + `env(safe-area-inset-*)` on bars, toasts, footer |
+| Mobile browser chrome | dialogs use `100dvh`, so the address bar cannot clip them |
 | iOS focus zoom | inputs are forced to 16px below 768px |
-| Touch | 44px targets in the mobile drawer/theme button, no 300ms tap delay (`touch-action`) |
-| Landscape phones | tall dialogs switch to top-aligned scrolling under 560px height |
-| Small screens | the admin enrollment table scrolls horizontally (540px minimum) instead of crushing |
-| Long IDs/emails | credential IDs and verify results wrap instead of overflowing |
-| Tap-to-call | campus number is a `tel:` link in the header, contact page and dashboards |
-| Keyboards/autofill | `inputmode` + `autocomplete` on phone, OTP, PIN, email and password fields |
-| Motion sensitivity | `prefers-reduced-motion` disables animations and smooth scrolling |
-| Install | PWA manifest, maskable 192/512 icons, Apple touch icon and standalone display |
-| Sharing | Open Graph + Twitter cards with title, description and logo image |
-| Deep links | `/?page=verify`, `/?page=student`, `/?page=courses` open that page (used by PWA shortcuts) |
-
-The install icons are generated from `logo.png` with ImageMagick; regenerate with
-the same 80% logo-on-navy composition if the brand mark changes. Tests in
-`tests/responsive.test.js` fail if the viewport meta, safe-area/dvh CSS, input
-hints, table scrolling, tap-to-call links or icon dimensions regress.
+| Touch | 44px nav targets, full-width mobile CTAs, no hover-only actions |
+| Landscape phones | dialogs fall back to top-aligned scrolling under short heights |
+| Data tables | admin tables scroll horizontally instead of crushing columns |
+| Long IDs/emails | credential IDs and emails wrap (`break-word`) instead of overflowing |
+| Tap-to-call | `tel:+919492620142` in the utility bar, footer, contact and dashboards |
+| Keyboards/autofill | `inputmode` + `autocomplete` on phone, OTP, PIN, email, password |
+| Keyboard use | visible focus rings, skip link, Escape/Tab handling in dialogs |
+| Screen readers | labelled controls, `aria-live` toasts, `aria-current` nav, dialog roles |
+| Motion sensitivity | `prefers-reduced-motion` disables animation and smooth scrolling |
+| Install | standalone manifest, maskable icons, Apple touch icon, app shortcuts |
+| Sharing | Open Graph + Twitter cards with title, description and logo |
 
 ---
 
@@ -111,32 +158,29 @@ npm run seed:demo    # add a realistic cohort: students, enrollments, certs, not
 npm run db:reset     # drop and re-seed (development only)
 ```
 
-Admins can read a read-only inventory at `GET /api/admin/database`. Backups are a
-single file: `sqlite3 server/data/chardho.db ".backup backup.db"`.
+Admins can read a read-only inventory at `GET /api/admin/database` and the
+**Database** tab in the admin portal renders it live. Backups are a single file:
+`sqlite3 server/data/chardho.db ".backup backup.db"`.
 
 ---
 
 ## How the frontend uses the backend
 
-`js/chardho-api.js` loads after the page's own script. It:
-
-1. Checks `GET /api/health` (JSON + `status: ok`, so a static host that answers
-   every path with `index.html` is not mistaken for the API).
-2. Replaces the demo handlers with real requests:
-   - catalog hydration (courses, faculty, announcements) on page load
-   - enrollment form → `POST /api/enrollments`
-   - contact form → `POST /api/contact`
-   - certificate verification → `GET /api/certificates/:id`
-   - student / faculty / admin sign-in → `POST /api/auth/*`
-   - faculty notes, admin course creation and announcements
-   - admin KPIs and enrollment table → live `/api/admin/*` data
-   - certificate download registers the credential so the printed ID verifies
-3. Stores the JWT in `sessionStorage` and restores the session on reload.
-4. If the API cannot be reached, every handler falls back to the original
-   browser-only demo, so opening `index1.html` from disk still works.
-
-Contact inputs gained `id`s (`contact-name`, `contact-phone`, `contact-message`)
-so the client can read them; nothing else in the page markup changed.
+- `web/src/lib/api.js` is the only place that talks to `/api`: it adds the Bearer
+  token from `sessionStorage`, times out stalled requests, emits typed
+  `ApiError`s and clears the session on `401`.
+- `AuthProvider` restores the session from `GET /api/auth/me` on load and exposes
+  `login`, `loginWithOtp`, `requestOtp` and `logout`.
+- Public pages read `GET /api/courses`, `/api/faculty`, `/api/announcements`.
+- The enrollment modal and contact form post to `/api/enrollments` and
+  `/api/contact`; fees are always computed server-side.
+- Verification calls `GET /api/certificates/:id`; the result renders the live
+  registry record and can download a PDF built with jsPDF.
+- The student, faculty and admin dashboards call their role-scoped endpoints;
+  notes, enrollment statuses, courses, certificates and enquiries are written to
+  SQLite and reflected immediately.
+- Syllabus and certificate PDFs are generated in the browser (`web/src/lib/pdf.js`)
+  and jsPDF is imported on demand, so it never blocks the initial page load.
 
 ---
 
@@ -271,6 +315,9 @@ Copy `.env.example` → `.env`. Key variables:
 | `CORS_ORIGIN` | same-origin only | Comma-separated extra origins |
 | `RATE_*` | see `.env.example` | Global, auth and write limits |
 
+The frontend reads `VITE_API_BASE` at build time if you host it separately; by
+default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
+
 ---
 
 ## Security notes
@@ -286,11 +333,10 @@ Copy `.env.example` → `.env`. Key variables:
 - Rate limits: 600 API requests / 15 min / IP, 12 auth attempts / 15 min,
   30 public writes / hour, 120 certificate lookups / 15 min. Successful logins
   are not counted. Limits are in-memory (per process).
-- Helmet is applied, but CSP is intentionally disabled because the page loads
-  Tailwind, Font Awesome, Google Fonts and jsPDF from CDNs and uses inline
-  handlers. `X-Frame-Options` is also relaxed so the site can run inside hosted
-  preview panels; re-enable `frameguard` if you need clickjacking protection.
-  Tighten both at your reverse proxy if required.
+- Helmet is applied. CSP is intentionally disabled: the build contains an inline
+  theme-bootstrap script and loads Google Fonts. `X-Frame-Options` is relaxed so
+  the site can run inside hosted preview panels; re-enable `frameguard` and add a
+  nonce-based CSP at your reverse proxy if required.
 - Demo mode is a demo: the advertised demo password and OTP (`515201`) are
   intentionally public. Always run production with `DEMO_MODE=false`.
 - `TRUST_PROXY=1` is correct behind Render/Fly/Cloudflare/Nginx. Never set it
@@ -300,18 +346,20 @@ Copy `.env.example` → `.env`. Key variables:
 
 ## Going to production
 
-1. `NODE_ENV=production`, `JWT_SECRET=<long random>` (the process refuses to
-   boot without it), `DEMO_MODE=false`.
-2. Provide an admin:
+1. `npm ci`, then `npm run build` (React → `web/site`). `npm start` also builds
+   first via `prestart`.
+2. Run with `NODE_ENV=production`, `JWT_SECRET=<long random>` (the process refuses
+   to boot without it), `DEMO_MODE=false`.
+3. Provide an admin:
    ```bash
    ADMIN_EMAIL=director@chardho.com ADMIN_PASSWORD='long-strong-password' npm run create-admin
    ```
    (Or set `ADMIN_EMAIL`/`ADMIN_PASSWORD` before the first boot on an empty DB.)
-3. Put the SQLite file (`DB_PATH`) on a persistent volume and back it up with
+4. Put the SQLite file (`DB_PATH`) on a persistent volume and back it up with
    `sqlite3 chardho.db ".backup backup.db"` (or snapshot the volume).
-4. Run behind TLS with a process manager (`systemd`, `pm2`, Docker, or the
+5. Run behind TLS with a process manager (`systemd`, `pm2`, Docker, or the
    platform's Node runtime). Health check: `GET /api/health`.
-5. Where structural changes are expected at scale, move to Postgres: only
+6. Where structural changes are expected at scale, move to Postgres: only
    `server/db.js` and the SQL dialect need to change; the API surface stays.
 
 ```bash
@@ -326,22 +374,18 @@ Restart=always
 ## Tests
 
 ```bash
-npm test
+npm test        # runs a Vite build first, then the suites
 ```
 
-51 tests, split across:
-
-- `tests/api.test.js` — health, catalog/filters, database inventory, enrollment fee integrity,
-  validation, contact, certificate verification/revocation, password + OTP login,
-  logout revocation, student/faculty/admin RBAC, course CRUD, announcements,
-  admin metrics, error envelopes, static serving.
-- `tests/frontend.test.js` — loads the real `index1.html` in jsdom against a
-  live server and drives the actual forms: catalog hydration, contact submit,
-  certificate verification, student login, enrollment, admin course/announcement
-  publishing, faculty note publishing, plus the offline fallback.
-- `tests/responsive.test.js` — device readiness: viewport/safe-area metadata,
-  PWA manifest and icon dimensions, dialog `dvh` handling, touch targets,
-  iOS input zoom, table scrolling, tap-to-call links and deep-link handling.
+- `tests/api.test.js` — health, catalog/filters, database inventory, enrollment
+  fee integrity, validation, contact, certificate verification/revocation,
+  password + OTP login, logout revocation, student/faculty/admin RBAC, course
+  CRUD, announcements, admin metrics, error envelopes, and the React build being
+  served with SPA fallback (including immutable asset caching).
+- `tests/frontend.test.js` — verifies the React toolchain and design tokens,
+  every route, the API client's token handling, page→endpoint wiring,
+  accessibility affordances, PWA icons/manifest and the removal of the legacy
+  static implementation.
 
 Tests use an in-memory database and a throwaway JWT secret; they never touch
 `server/data/chardho.db`.
@@ -354,7 +398,6 @@ Tests use an in-memory database and a throwaway JWT secret; they never touch
 npm run db:stats       # inspect tables, row counts, size, integrity
 npm run seed:demo      # add the demo cohort (students, enrollments, notes)
 npm run db:reset       # drop and re-seed the local database (dev only)
-npm run extract:seed   # re-extract courses/faculty/etc. from index1.html
 npm run create-admin -- <email> <password>
 ```
 

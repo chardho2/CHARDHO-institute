@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-11-30T09:41:32.835Z",
-  "source": "index1.html",
+  "source": "chardho-aspire-campus-catalog",
   "courses": [
     {
       "id": "fs-web",
@@ -11,15 +11,15 @@
       "withPlacements": 29999,
       "withoutPlacements": 7999,
       "certPrefix": "CHARDHO-FS-2026",
-      "image": "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=900&q=80",
+      "image": "fsd.webp",
       "summary": "learn to create responsive user interfaces, develop server-side applications, manage databases, and deploy scalable web solutions using modern development tools and frameworks.",
       "modules": [
         "Introduction to Web Development, Internet, HTTP and HTTPS, Web Browsers and Developer Tools",
-        "HTML5 – Web Structure, HTML elements and attributes, Semantic HTML, Forms and Input Types, HTML Media Elements",
-        "CSS3 – Web Designing, CSS Selectors, Box Model, Flexbox, Grid, Responsive Design, CSS Animations",
-        "JavaScript – Programming, DOM Manipulation, Event Handling, ES6 Features, AJAX, Fetch API",
-        "Frontend Development – React.js, Redux, Component Lifecycle, Hooks, State Management, Routing",
-        "Back-End Development – Node.js, Express.js, RESTful APIs, Authentication and Authorization, Database Integration (MongoDB, MySQL)",
+        "HTML5 \u2013 Web Structure, HTML elements and attributes, Semantic HTML, Forms and Input Types, HTML Media Elements",
+        "CSS3 \u2013 Web Designing, CSS Selectors, Box Model, Flexbox, Grid, Responsive Design, CSS Animations",
+        "JavaScript \u2013 Programming, DOM Manipulation, Event Handling, ES6 Features, AJAX, Fetch API",
+        "Frontend Development \u2013 React.js, Redux, Component Lifecycle, Hooks, State Management, Routing",
+        "Back-End Development \u2013 Node.js, Express.js, RESTful APIs, Authentication and Authorization, Database Integration (MongoDB, MySQL)",
         "Database Management, SQL fundamentals, MongoDB, CRUD operations, Database integration",
         "API Development & Integration, RESTful APIs, JSON data handling, Authentication APIs, Third-party API integration",
         "Authentication & Security, User registration and login, Password hashing, JWT authentication, Web application security fundamentals",
@@ -37,7 +37,7 @@
       "withPlacements": 29999,
       "withoutPlacements": 7999,
       "certPrefix": "CHARDHO-CS-2026",
-      "image": "image1.png",
+      "image": "image1.webp",
       "summary": "learn networking fundamentals, operating systems, vulnerability assessment, penetration testing, ethical hacking techniques, cryptography, web application security, and...",
       "modules": [
         "Introduction to Cyber Security",
@@ -65,7 +65,7 @@
       "withPlacements": 29999,
       "withoutPlacements": 7999,
       "certPrefix": "CHARDHO-DA-2026",
-      "image": "data.png",
+      "image": "data.webp",
       "summary": "Transform raw enterprise datasets into executive dashboards using SQL, Advanced Excel, Power BI, Tableau, and Python statistical modeling.",
       "modules": [
         "Introduction to Data Analytics, Data Types, Data Cleaning",
@@ -88,7 +88,7 @@
       "withPlacements": 29999,
       "withoutPlacements": 7999,
       "certPrefix": "CHARDHO-DM-2026",
-      "image": "metaads.png",
+      "image": "metaads.webp",
       "summary": "learn social media marketing, content strategy, graphic design, video creation, advertising campaigns, audience targeting, budget management, and performance analysis using industry-standard tools.",
       "modules": [
         "Digital Marketing Fundamentals",
@@ -110,7 +110,7 @@
       "withPlacements": 29999,
       "withoutPlacements": 7999,
       "certPrefix": "CHARDHO-FL-2026",
-      "image": "android.png",
+      "image": "android.webp",
       "summary": "learn programming fundamentals, mobile UI design, application architecture, database integration, API connectivity, and app publishing using industry-standard tools and technologies.",
       "modules": [
         "Introduction to Android Development, Android Studio Setup, Java/Kotlin Basics, Android App Components",
@@ -136,7 +136,7 @@
       "withPlacements": 29999,
       "withoutPlacements": 7999,
       "certPrefix": "CHARDHO-CC-2026",
-      "image": "cloud.png",
+      "image": "cloud.webp",
       "summary": "learn cloud infrastructure, virtualization, Linux administration, networking, containerization, automation, continuous integration, continuous deployment, and cloud security using industry-standard tools and technologies.",
       "modules": [
         "Cloud Computing Fundamentals, Virtualization & Cloud Service Models",
@@ -166,7 +166,7 @@
       "withPlacements": 129999,
       "withoutPlacements": 99999,
       "certPrefix": "CHARDHO-AV-2026",
-      "image": "animation.png",
+      "image": "animation.webp",
       "summary": "learn 2D and 3D animation, character design, modeling, texturing, lighting, rigging, rendering, compositing, motion graphics, and special effects using industry-standard software.",
       "modules": [
         "Introduction to Animation & VFX, Types of Animation (2D, 3D, Stop Motion)",
@@ -193,13 +193,13 @@
       "withPlacements": 29999,
       "withoutPlacements": 7999,
       "certPrefix": "CHARDHO-MW-2026",
-      "image": "web.png",
+      "image": "web.webp",
       "summary": "Learn modern web design principles, UI/UX concepts, and develop responsive websites using HTML, CSS, JavaScript, and popular frameworks.",
       "modules": [
         "Introduction to Web Design, Types of Websites, Introduction to UI and UX",
         "Design Principles & Fundamentals, Color Theory, Typography, Layouts, Visual Hierarchy",
         "UI/UX Fundamentals, User Research, Prototyping, Usability Testing",
-        "Figma – Complete Fundamentals",
+        "Figma \u2013 Complete Fundamentals",
         "Wireframing & Prototyping, Figma Components, Auto Layout, Interactive Prototypes",
         "Website Layout & Visual Design, Responsive Design, CSS Grid and Flexbox, Visual Design Principles",
         "Responsive Web Design, Mobile-First Design, Responsive Typography, Mobile Navigation",
@@ -221,7 +221,7 @@
       "withPlacements": 29999,
       "withoutPlacements": 7999,
       "certPrefix": "CHARDHO-ST-2026",
-      "image": "testing.png",
+      "image": "testing.webp",
       "summary": "learn manual testing, automation testing, test case design, bug tracking, API testing, performance testing, and software testing methodologies.",
       "modules": [
         "Introduction to Software Testing, Testing Life Cycle, Test Planning",
@@ -247,25 +247,25 @@
       "withPlacements": 29999,
       "withoutPlacements": 7999,
       "certPrefix": "CHARDHO-SAP-2026",
-      "image": "sap.png",
+      "image": "sap.webp",
       "summary": "practical knowledge of SAP ERP systems, ABAP coding, SAP HANA, SAP Fiori, data management, and enterprise workflow automation.",
       "modules": [
         "Introduction to SAP, Introduction to ERP Systems,",
         "SAP Navigation & Fundamentals, SAP Fiori Launchpad, SAP GUI Basics",
         "Business Process Fundamentals, Enterprise Business Operations, SAP Modules Overview",
-        "SAP FI – Financial Accounting",
-        "SAP CO – Controlling",
-        "SAP MM – Materials Management",
-        "SAP SD – Sales and Distribution",
-        "SAP PP – Production Planning",
-        "SAP HCM – Human Capital Management",
-        "SAP QM & PM – Quality and Plant Maintenance",
+        "SAP FI \u2013 Financial Accounting",
+        "SAP CO \u2013 Controlling",
+        "SAP MM \u2013 Materials Management",
+        "SAP SD \u2013 Sales and Distribution",
+        "SAP PP \u2013 Production Planning",
+        "SAP HCM \u2013 Human Capital Management",
+        "SAP QM & PM \u2013 Quality and Plant Maintenance",
         "SAP ABAP Programming, ABAP Syntax, Data Dictionary, Reports, Forms, ALV Grids, BAPIs, User Exits",
         "SAP HANA Overview, In-Memory Computing, HANA Studio, Data Modeling",
         "SAP Fiori Development, Fiori Apps, UI5 Framework, Fiori Elements",
         "SAP Integration & APIs, OData Services, REST APIs, SAP Gateway",
         "Introduction to SAP S/4HANA, Universal Journal, SAP Fiori Integration, Manufacturing Integration",
-        "SAP BTP – Business Technology Platform, BTP Architecture, SAP Integration Suite, SAP Build Process Automation",
+        "SAP BTP \u2013 Business Technology Platform, BTP Architecture, SAP Integration Suite, SAP Build Process Automation",
         "SAP Analytics & Reporting, Business Intelligence Fundamentals, KPI Reporting, SAP BW/4HANA Fundamentals",
         "SAP Security & Administration, Roles and Authorization, System Monitoring, - SAP Basis Fundamentals",
         "SAP Project Implementation, Business Requirement Analysis, Fit-to-Standard Workshops, User Acceptance Testing (UAT)",
@@ -281,7 +281,7 @@
       "withPlacements": 29999,
       "withoutPlacements": 7999,
       "certPrefix": "CHARDHO-PRG-2026",
-      "image": "prog.png",
+      "image": "prog.webp",
       "summary": "programming languages, algorithms, data structures, object-oriented programming, database management, web technologies, debugging, software testing, and real-world project development.",
       "modules": [
         "Programming Fundamentals & Logic Building",
@@ -309,7 +309,7 @@
       "withPlacements": 29999,
       "withoutPlacements": 7999,
       "certPrefix": "CHARDHO-CJ-2026",
-      "image": "java.png",
+      "image": "java.webp",
       "summary": "Java fundamentals, data types, operators, control statements, arrays, strings, object-oriented programming (OOP), exception handling, collections, multithreading, file handling, JDBC, and modern Java features.",
       "modules": [
         "Introduction to Java,History and Features of Java",
@@ -324,7 +324,7 @@
         "JVM and Memory Management",
         "JDBC and Database Connectivity",
         "Advanced Java Features",
-        "Modern Java (Java 8–21+)",
+        "Modern Java (Java 8\u201321+)",
         "Development Tools and Best Practices",
         "Real-World Java Projects and Applications"
       ]
@@ -338,7 +338,7 @@
       "withPlacements": 29999,
       "withoutPlacements": 7999,
       "certPrefix": "CHARDHO-DSA-2026",
-      "image": "dsa.png",
+      "image": "dsa.webp",
       "summary": "Develop logical thinking, problem-solving abilities, coding efficiency, and analytical skills through practical programming exercises using Java, C++, or Python.",
       "modules": [
         "Advanced Arrays & Strings, Kadanes Algorithm",
@@ -362,55 +362,55 @@
       "name": "T. Divya",
       "role": "Lead Full-Stack Engineering",
       "exp": "6+ Yrs Industry",
-      "skills": "React · Node.js · System Design"
+      "skills": "React \u00b7 Node.js \u00b7 System Design"
     },
     {
       "name": "P. Lokesh",
       "role": "Lead Cyber Security Mentor",
       "exp": "5+ Yrs Cyber Security",
-      "skills": "Kali Linux · Malware · Threat"
+      "skills": "Kali Linux \u00b7 Malware \u00b7 Threat"
     },
     {
       "name": "Y. Ashok",
       "role": "Data Analytics Mentor",
       "exp": "5+ Yrs BI & Excel",
-      "skills": "Power BI · SQL · Excel"
+      "skills": "Power BI \u00b7 SQL \u00b7 Excel"
     },
     {
       "name": "D. Navya",
       "role": "Meta Ads Specialist",
       "exp": "2+ Yrs Performance Marketing",
-      "skills": "Google Ads · SEO · Design"
+      "skills": "Google Ads \u00b7 SEO \u00b7 Design"
     },
     {
       "name": "B. Ravikumar",
       "role": "Senior Testing Engineer",
       "exp": "10+ Yrs Testing & QA",
-      "skills": "Selenium · API Testing · Automation"
+      "skills": "Selenium \u00b7 API Testing \u00b7 Automation"
     },
     {
       "name": "M. Gangadhar",
       "role": "SAP & Cloud Computing Mentor",
       "exp": "8+ Yrs SAP & DevOps",
-      "skills": "ABAP · AWS · Azure"
+      "skills": "ABAP \u00b7 AWS \u00b7 Azure"
     },
     {
       "name": "Y. Ram Kumar",
       "role": "Animation & VFX Mentor",
       "exp": "2+ Yrs 3D Animation & VFX",
-      "skills": "Blender · After Effects · CGI"
+      "skills": "Blender \u00b7 After Effects \u00b7 CGI"
     },
     {
       "name": "U. Rajiyogi",
       "role": "Software Development Mentor",
       "exp": "5+ Yrs Java & C++",
-      "skills": "Java · C++ · Algorithms"
+      "skills": "Java \u00b7 C++ \u00b7 Algorithms"
     },
     {
       "name": "R.B. Karthik",
       "role": "Core Java Programming Mentor",
       "exp": "7+ Yrs Java Development",
-      "skills": "Java · Spring Boot · Microservices"
+      "skills": "Java \u00b7 Spring Boot \u00b7 Microservices"
     }
   ],
   "announcements": [
@@ -427,7 +427,7 @@
     {
       "tag": "Scholarship",
       "title": "Merit Fee Concession for Hindupur Graduates",
-      "desc": "Up to 15% scholarship available for 2025–2026 B.Tech, BCA, and B.Sc graduates scoring 80%+ in our aptitude test."
+      "desc": "Up to 15% scholarship available for 2025\u20132026 B.Tech, BCA, and B.Sc graduates scoring 80%+ in our aptitude test."
     }
   ],
   "certificates": {
@@ -449,21 +449,21 @@
       "student": "Karthik Reddy",
       "course": "Full-Stack Development",
       "track": "With Placements",
-      "amount": "₹29,999/-",
+      "amount": "\u20b929,999/-",
       "status": "Verified"
     },
     {
       "student": "Priyanka Sharma",
       "course": "SAP Programming & ABAP",
       "track": "With Placements",
-      "amount": "₹29,999/-",
+      "amount": "\u20b929,999/-",
       "status": "Verified"
     },
     {
       "student": "Naveen Kumar M.",
       "course": "Data Analytics & Visualization",
       "track": "Without Placements",
-      "amount": "₹20,000/-",
+      "amount": "\u20b920,000/-",
       "status": "Verified"
     }
   ]
