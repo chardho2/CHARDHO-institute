@@ -61,6 +61,9 @@ These accounts are **not created when `NODE_ENV=production`** unless
 | `/verify` | Public credential registry (`?credential=CHARDHO-…` deep links) |
 | `/contact` | Counselling request form + campus details |
 | `/guidance` | 5-question fit check → ranked programs, fee tracks and advisor callback |
+| `/terms` | Terms & Conditions (admissions, conduct, certificates, placement support) |
+| `/fee-policy` | Fee & Refund Policy (two fee tracks, instalments, refund tiers, scholarships) |
+| `/privacy` | Privacy & Security notice (data collected, controls, retention, rights) |
 | `/portals` | Portal chooser |
 | `/portal/student` | Sign in (password or OTP) → dashboard, notes, certificates |
 | `/portal/faculty` | Sign in → publish notes, batch students, profile |
@@ -84,7 +87,7 @@ web/                        React frontend (Vite root)
     components/             Header, Footer, Layout, UI kit, cards, modals, assistant
     context/                Theme, Toast and Auth providers
     lib/                    API client, hooks, formatters, PDF generators
-    pages/                  Home, Courses, Detail, Guidance, Faculty, Verify, Contact…
+    pages/                  Home, Courses, Detail, Guidance, Faculty, Verify, Contact, Legal…
     pages/portals/          Student, Faculty and Admin workspaces
 manifest.webmanifest        PWA manifest (installable on Android/iOS/desktop)
 icon-192.png, icon-512.png  Install icons (incl. maskable), apple-touch-icon, favicons
@@ -174,7 +177,8 @@ each card.
 A real SQLite database ships with the backend — no separate server to install.
 It is created on first boot at `server/data/chardho.db`, with 11 tables covering
 accounts, sessions, OTPs, the catalog, faculty, enrollments, enquiries,
-certificates and study notes. The file is git-ignored runtime state; the schema
+certificates, study notes and guidance leads. Enrollment, enquiry and guidance
+rows also carry the consent timestamp and accepted `policy_version`. The file is git-ignored runtime state; the schema
 lives in [`server/schema.sql`](server/schema.sql) and full documentation, an ERD
 and example queries are in [`docs/DATABASE.md`](docs/DATABASE.md).
 
@@ -204,12 +208,42 @@ Admins can read a read-only inventory at `GET /api/admin/database` and the
   registry record and can download a PDF built with jsPDF.
 - The guidance page posts the five answers to `/api/guidance/recommend`, and the
   assistant posts questions to `/api/guidance/ask`; completed plans go to
-  `/api/guidance/leads` and appear in the admin queue.
+  `/api/guidance/leads` (with `consent: true`) and appear in the admin queue.
 - The student, faculty and admin dashboards call their role-scoped endpoints;
   notes, enrollment statuses, courses, certificates and enquiries are written to
   SQLite and reflected immediately.
 - Syllabus and certificate PDFs are generated in the browser (`web/src/lib/pdf.js`)
   and jsPDF is imported on demand, so it never blocks the initial page load.
+
+---
+
+## Terms, fee policy and consent
+
+Three policy pages are published at `/terms`, `/fee-policy` and `/privacy` and
+linked from the footer of every page. The current version lives in
+`server/lib/policies.js` / `web/src/lib/policies.js` and `GET /api/legal`
+exposes it for clients.
+
+Consent is enforced, not decorative: the enrollment modal requires acceptance of
+all three policies, the contact form and guidance callback require privacy
+consent, and the API rejects any request without `acceptTerms: true` /
+`consent: true` with `422` before touching the database. Accepted rows store the
+server timestamp and policy version, which the admin portal shows on enrollment,
+enquiry and guidance cards. `server/db.js` migrates existing databases with
+`ensureColumn` so history is preserved (legacy rows show “consent not recorded”).
+
+The site sends a restrictive CSP (same-origin scripts/images, inline styles,
+Google Fonts only), `nosniff`, `no-referrer`, a permissions policy, no
+cross-domain policy files and `Cache-Control: no-store` on authenticated API
+responses. Framing stays available for hosted previews; add
+`frame-ancestors 'none'` at the reverse proxy in production.
+
+The policy text reflects the campus rules implemented in this repository
+(₹1,000 cancellation fee, refund tiers, seven-day seat hold, 20-seat labs,
+75% attendance, seven-year financial retention). Have it reviewed by the
+institute's legal adviser before a public production launch; update
+`POLICY_VERSION` in both policy modules whenever the text changes so new
+acceptances are distinguishable from old ones.
 
 ---
 
@@ -224,12 +258,13 @@ All responses are JSON. Success bodies use `{ "data": ... }` (lists add
 | ------ | ---- | ----------- |
 | `GET` | `/api/health` | Liveness + database check |
 | `GET` | `/api` | API index |
+| `GET` | `/api/legal` | Published policy version + links |
 | `GET` | `/api/courses?category=&q=` | Published catalog |
 | `GET` | `/api/courses/:id` | Course detail |
 | `GET` | `/api/faculty` | Public faculty directory |
 | `GET` | `/api/announcements` | Published notices |
-| `POST` | `/api/enrollments` | Reserve a seat (fee computed server-side) |
-| `POST` | `/api/contact` | Counseling enquiry |
+| `POST` | `/api/enrollments` | Reserve a seat (fee computed server-side; requires `acceptTerms: true`) |
+| `POST` | `/api/contact` | Counseling enquiry (requires `consent: true`) |
 | `GET` | `/api/certificates/:credentialId` | Verify a credential |
 | `POST` | `/api/certificates/verify` | Verify (body: `{ credentialId }`) |
 | `POST` | `/api/guidance/recommend` | Rank the catalog for a 5-answer profile |
@@ -239,7 +274,7 @@ All responses are JSON. Success bodies use `{ "data": ... }` (lists add
 ```bash
 curl -X POST localhost:3000/api/enrollments \
   -H 'content-type: application/json' \
-  -d '{"courseId":"fs-web","track":"With Placements","studentName":"Ravi Teja","phone":"+91 90123 45678"}'
+  -d '{"courseId":"fs-web","track":"With Placements","studentName":"Ravi Teja","phone":"+91 90123 45678","acceptTerms":true}'
 ```
 
 Response (`201`):
@@ -252,13 +287,15 @@ Response (`201`):
     "track": "With Placements",
     "amount": 29999,
     "status": "pending",
-    "paymentMethod": "UPI / QR"
+    "paymentMethod": "UPI / QR",
+    "termsAcceptedAt": "2026-11-30T12:47:45.834Z",
+    "policyVersion": "2026-11-30"
   },
   "message": "Seat reserved for Ravi Teja in Full-Stack Development (With Placements). ..."
 }
 ```
 
-The client cannot choose the fee: `amount` is always read from the course record.
+The client cannot choose the fee: `amount` is always read from the course record. It also cannot choose the consent timestamp or policy version — both are written by the server.
 
 ### Auth
 
@@ -367,10 +404,17 @@ default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
 - Rate limits: 600 API requests / 15 min / IP, 12 auth attempts / 15 min,
   30 public writes / hour, 120 certificate lookups / 15 min. Successful logins
   are not counted. Limits are in-memory (per process).
-- Helmet is applied. CSP is intentionally disabled: the build contains an inline
-  theme-bootstrap script and loads Google Fonts. `X-Frame-Options` is relaxed so
-  the site can run inside hosted preview panels; re-enable `frameguard` and add a
-  nonce-based CSP at your reverse proxy if required.
+- Helmet is applied with a restrictive CSP (same-origin scripts, images and
+  connections; inline styles for the theme bootstrap; Google Fonts allowed).
+  `X-Frame-Options`/`frame-ancestors` are deliberately relaxed so the site can
+  run inside hosted preview panels; add `frame-ancestors 'none'` and re-enable
+  `frameguard` at the reverse proxy for production clickjacking protection.
+  `X-Permitted-Cross-Domain-Policies: none`, `Permissions-Policy` (camera,
+  microphone and geolocation disabled) and `no-referrer` are sent with every
+  response, and authenticated API responses are marked `Cache-Control: no-store`.
+- Policy consent is stored server-side with the exact policy version
+  (`2026-11-30`); clients cannot backdate or choose a version. Forms missing
+  consent are rejected with `422` before any insert.
 - Demo mode is a demo: the advertised demo password and OTP (`515201`) are
   intentionally public. Always run production with `DEMO_MODE=false`.
 - `TRUST_PROXY=1` is correct behind Render/Fly/Cloudflare/Nginx. Never set it
@@ -417,8 +461,9 @@ npm test        # runs a Vite build first, then the suites
   CRUD, announcements, admin metrics, error envelopes, and the React build being
   served with SPA fallback (including immutable asset caching).
 - `tests/frontend.test.js` — verifies the React toolchain and design tokens,
-  every route, the API client's token handling, page→endpoint wiring,
-  accessibility affordances, PWA icons/manifest, the site-wide guidance assistant
+  every route, the API client's token handling, page→endpoint wiring, legal
+  policy pages, consent enforcement, security headers, accessibility
+  affordances, PWA icons/manifest, the site-wide guidance assistant
   and the removal of the legacy static implementation.
 
 Tests use an in-memory database and a throwaway JWT secret; they never touch

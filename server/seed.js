@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import config from './config.js';
 import { get, run, transaction } from './db.js';
 import { hashPassword } from './lib/passwords.js';
+import { POLICY_VERSION } from './lib/policies.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const seedData = JSON.parse(readFileSync(resolve(here, 'seed-data.json'), 'utf8'));
@@ -138,8 +139,9 @@ function seedEnrollments(studentId) {
     const createdAt = new Date(base - (index + 1) * 36_00_000).toISOString();
     run(
       `INSERT INTO enrollments (id, user_id, student_name, phone, email, course_id, course_title,
-                                track, amount_inr, payment_method, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                track, amount_inr, payment_method, status,
+                                terms_accepted_at, policy_version, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       `CHARDHO-ENR-SEED${String(index + 1).padStart(4, '0')}`,
       isDemoStudent ? studentId : null,
       item.student,
@@ -151,6 +153,8 @@ function seedEnrollments(studentId) {
       amountFromDisplay(item.amount),
       'UPI / QR',
       'verified',
+      createdAt,
+      POLICY_VERSION,
       createdAt,
       createdAt,
     );
@@ -243,8 +247,8 @@ function seedGuidanceLeads() {
     run(
       `INSERT INTO guidance_leads (id, name, phone, email, interest, goal, background, budget, maths,
                                    recommended_course_id, recommended_course_title, match_percent,
-                                   answers, notes, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+                                   answers, notes, status, consent_at, policy_version, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
       `CHARDHO-GUI-SEED${String(index + 1).padStart(4, '0')}`,
       lead.name,
       lead.phone,
@@ -265,6 +269,8 @@ function seedGuidanceLeads() {
         maths: lead.maths,
       }),
       lead.status,
+      createdAt,
+      POLICY_VERSION,
       createdAt,
       createdAt,
     );

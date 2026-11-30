@@ -94,6 +94,8 @@ erDiagram
     TEXT track
     INTEGER amount_inr
     TEXT status "pending | verified | cancelled"
+    TEXT terms_accepted_at "ISO timestamp"
+    TEXT policy_version "e.g. 2026-11-30"
   }
   enquiries {
     TEXT id PK "CHARDHO-ENQ-..."
@@ -101,6 +103,8 @@ erDiagram
     TEXT phone
     TEXT message
     TEXT status "new | contacted | closed"
+    TEXT consent_at "ISO timestamp"
+    TEXT policy_version
   }
   certificates {
     TEXT id PK "CHARDHO-XX-YYYY-NNNN"
@@ -125,6 +129,8 @@ erDiagram
     INTEGER match_percent
     TEXT answers "JSON profile"
     TEXT status "new | contacted | closed"
+    TEXT consent_at "ISO timestamp"
+    TEXT policy_version
   }
 
   users ||--o{ sessions : "signs in"
@@ -158,11 +164,11 @@ programs.
 | `courses` | Catalog | Fee pairs in whole rupees; `modules` is a JSON array; archived via `is_published = 0` |
 | `faculty` | Public mentor directory | `experience`/`skills` are display strings |
 | `announcements` | Home-page notices | Archived instead of deleted |
-| `enrollments` | Seat reservations | Fee snapshot (`amount_inr`) and `course_title` at booking time; `user_id` linked when known |
-| `enquiries` | Contact-form requests | Triaged `new → contacted → closed` |
+| `enrollments` | Seat reservations | Fee snapshot (`amount_inr`) and `course_title` at booking time; `user_id` linked when known; `terms_accepted_at` + `policy_version` record the accepted policy |
+| `enquiries` | Contact-form requests | Triaged `new → contacted → closed`; `consent_at` + `policy_version` record the privacy consent |
 | `certificates` | Credential register | Primary key **is** the public credential ID; `revoked` status makes verification fail |
 | `faculty_notes` | Study material | Visible to students enrolled in `course_id` (or all, when null) |
-| `guidance_leads` | Fit-check completions | Stores the five quiz answers, the recommended course and a match score; triaged `new → contacted → closed` by the admin |
+| `guidance_leads` | Fit-check completions | Stores the five quiz answers, the recommended course and a match score; triaged `new → contacted → closed` by the admin; `consent_at` + `policy_version` gate the callback request |
 
 ### Constraints worth knowing
 
@@ -174,6 +180,19 @@ programs.
   enrollments and certificates are kept (`ON DELETE SET NULL`) so institute
   records survive staff or student removal.
 - Money is an integer number of rupees (`amount_inr`) — no floating point fees.
+
+### Policy consent audit
+
+`enrollments.terms_accepted_at`, `enquiries.consent_at` and
+`guidance_leads.consent_at` are written by the API at the moment the public form
+is accepted — never supplied by the browser. Each row also stores the current
+`policy_version` (`2026-11-30` for Terms & Conditions, Fee & Refund Policy and
+Privacy & Security), so an acceptance can be tied to the exact text the student
+saw. Requests without `acceptTerms: true` / `consent: true` are rejected with
+`422 validation_failed` and are not inserted. The columns are nullable because
+rows created before the policy pages existed are kept for history; the admin
+portal flags those as “consent not recorded”. `server/db.js` calls
+`ensureColumn()` at boot so an existing `chardho.db` is migrated in place.
 
 ### Indexes
 
@@ -307,6 +326,8 @@ FROM certificates WHERE id = 'CHARDHO-FS-2026-8841';
 - A student removal request should set `users.is_active = 0` (revokes sessions
   immediately) and anonymise name/phone/email on enrollments and enquiries if
   the institute's policy requires it; financial history stays in place.
+- Keep consent timestamps and `policy_version` when anonymising a record: they
+  are the audit trail showing which policy text was accepted, not contact data.
 - Keep the database file readable only by the application user
   (`chmod 600 server/data/chardho.db`) and out of backups that leave the campus
   unencrypted.

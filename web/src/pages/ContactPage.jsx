@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, Mail, MapPin, MessageSquare, Phone, Send } from 'l
 import { api } from '../lib/api';
 import { useApi } from '../lib/hooks';
 import { Button, Field, Input, Select, Spinner, Textarea } from '../components/ui';
+import PolicyConsent from '../components/PolicyConsent';
 import { useToast } from '../context/ToastProvider';
 
 const emptyForm = { name: '', phone: '', email: '', course: '', message: '' };
@@ -14,6 +15,8 @@ export default function ContactPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [sent, setSent] = useState(null);
+  const [accepted, setAccepted] = useState(false);
+  const [consentError, setConsentError] = useState(null);
 
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
 
@@ -23,6 +26,11 @@ export default function ContactPage() {
     if (form.name.trim().length < 2) return setError('Please share your full name.');
     if (form.phone.replace(/\D/g, '').length < 10) return setError('Please enter a valid mobile number.');
     if (form.message.trim().length < 5) return setError('Tell us a little about what you want to learn.');
+    if (!accepted) {
+      setConsentError('Please accept the privacy notice so we can call you back.');
+      return;
+    }
+    setConsentError(null);
     setSubmitting(true);
     try {
       const payload = await api.post('/api/contact', {
@@ -31,10 +39,12 @@ export default function ContactPage() {
         email: form.email.trim() || undefined,
         course: form.course || undefined,
         message: form.message.trim(),
+        consent: accepted,
       });
       setSent(payload.data);
       push(payload.message || 'Request received. Our advisor will call you.', 'success');
       setForm(emptyForm);
+      setAccepted(false);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -158,6 +168,17 @@ export default function ContactPage() {
                   />
                 </Field>
 
+                <PolicyConsent
+                  id="contact-consent"
+                  scope="contact"
+                  checked={accepted}
+                  onChange={(value) => {
+                    setAccepted(value);
+                    if (value) setConsentError(null);
+                  }}
+                  error={consentError}
+                />
+
                 {error && (
                   <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
                     {error}
@@ -169,7 +190,7 @@ export default function ContactPage() {
                   {submitting ? 'Sending request…' : 'Request my call back'}
                 </Button>
                 <p className="text-center text-[10px] text-slate-400">
-                  We never share your details. Calls come from the campus admissions desk only.
+                  We never sell your details. Calls come from the campus admissions desk only.
                 </p>
               </form>
             )}

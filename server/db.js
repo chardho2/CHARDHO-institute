@@ -21,6 +21,25 @@ if (config.dbPath !== ':memory:') {
 const schema = readFileSync(resolve(serverDir, 'schema.sql'), 'utf8');
 db.exec(schema);
 
+/**
+ * Idempotent column additions for databases created before a feature landed.
+ * `CREATE TABLE IF NOT EXISTS` never alters an existing table, so policy
+ * consent columns are added here once and then left alone.
+ */
+function ensureColumn(table, column, definition) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!columns.some((entry) => entry.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+ensureColumn('enrollments', 'terms_accepted_at', 'TEXT');
+ensureColumn('enrollments', 'policy_version', 'TEXT');
+ensureColumn('enquiries', 'consent_at', 'TEXT');
+ensureColumn('enquiries', 'policy_version', 'TEXT');
+ensureColumn('guidance_leads', 'consent_at', 'TEXT');
+ensureColumn('guidance_leads', 'policy_version', 'TEXT');
+
 const statements = new Map();
 function prepare(sql) {
   let statement = statements.get(sql);

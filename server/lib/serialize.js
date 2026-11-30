@@ -82,6 +82,8 @@ export function serializeEnrollment(row) {
     paymentMethod: row.payment_method,
     status: row.status,
     notes: row.notes,
+    termsAcceptedAt: row.terms_accepted_at ?? null,
+    policyVersion: row.policy_version ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -97,6 +99,8 @@ export function serializeEnquiry(row) {
     course: row.course,
     message: row.message,
     status: row.status,
+    consentAt: row.consent_at ?? null,
+    policyVersion: row.policy_version ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -161,6 +165,8 @@ export function serializeGuidanceLead(row) {
     answers: parseJsonObject(row.answers),
     notes: row.notes,
     status: row.status,
+    consentAt: row.consent_at ?? null,
+    policyVersion: row.policy_version ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

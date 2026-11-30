@@ -20,6 +20,7 @@ const TABLES = [
   'enquiries',
   'certificates',
   'faculty_notes',
+  'guidance_leads',
 ];
 
 function humanBytes(bytes) {

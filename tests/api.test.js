@@ -63,6 +63,34 @@ test('API index lists resources', async () => {
   assert.equal(res.status, 200);
   assert.ok(res.body.data.endpoints.catalog.length >= 4);
   assert.equal(res.body.data.endpoints.guidance.length, 3);
+  assert.deepEqual(res.body.data.endpoints.legal, ['GET /api/legal']);
+});
+
+test('legal policies are published with a stable version', async () => {
+  const res = await api('/api/legal');
+  assert.equal(res.status, 200);
+  assert.match(res.body.data.version, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(res.body.data.updatedAt);
+  const slugs = res.body.data.policies.map((policy) => policy.slug);
+  assert.deepEqual(slugs, ['terms', 'fee-policy', 'privacy']);
+  for (const policy of res.body.data.policies) {
+    assert.ok(policy.title.length > 3);
+    assert.equal(policy.href, `/${policy.slug}`);
+    assert.ok(policy.summary.length > 20);
+  }
+});
+
+test('security headers are hardened and authenticated API responses are not cached', async () => {
+  const response = await api('/api/legal', { raw: true });
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(response.headers.get('x-permitted-cross-domain-policies'), 'none');
+  assert.ok(response.headers.get('permissions-policy'), 'permissions policy should be set');
+  assert.ok(response.headers.get('content-security-policy'), 'a CSP should be present for API responses');
+  assert.match(response.headers.get('referrer-policy') || '', /no-referrer|strict-origin/);
+
+  const admin = await login('admin', DEMO_ACCOUNTS.admin.email, DEMO_ACCOUNTS.admin.password, { pin: '5152' });
+  const authed = await api('/api/admin/enrollments?limit=1', { token: admin.token, raw: true });
+  assert.equal(authed.headers.get('cache-control'), 'no-store');
 });
 
 test('course catalog is seeded with the site catalog', async () => {
@@ -201,6 +229,7 @@ test('guidance leads capture answers and reach the admin queue', async () => {
       },
       recommendedCourseId: 'data-analytics',
       notes: 'Prefers evening batches.',
+      consent: true,
     },
   });
   assert.equal(created.status, 201, JSON.stringify(created.body));
@@ -210,12 +239,27 @@ test('guidance leads capture answers and reach the admin queue', async () => {
   assert.equal(created.body.data.status, 'new');
   assert.match(created.body.data.id, /^CHARDHO-GUI-/);
   assert.equal(created.body.data.answers.interest, 'data-ai');
+  assert.ok(created.body.data.consentAt, 'guidance consent timestamp is returned');
+  assert.match(created.body.data.policyVersion, /^\d{4}-\d{2}-\d{2}$/);
 
   const bad = await api('/api/guidance/leads', {
     method: 'POST',
     body: { name: 'X', phone: '12', answers: {} },
   });
   assert.equal(bad.status, 422);
+
+  const noConsent = await api('/api/guidance/leads', {
+    method: 'POST',
+    body: {
+      name: 'No Consent',
+      phone: '+91 90000 55555',
+      answers: { interest: 'cloud' },
+      recommendedCourseId: 'cloud-computing',
+    },
+  });
+  assert.equal(noConsent.status, 422, 'guidance lead without consent must be rejected');
+  assert.equal(noConsent.body.error.code, 'validation_failed');
+  assert.ok(JSON.stringify(noConsent.body).includes('consent'));
 
   const student = await login('student', DEMO_ACCOUNTS.student.email, DEMO_ACCOUNTS.student.password);
   const studentList = await api('/api/admin/guidance', { token: student.token });
@@ -230,6 +274,8 @@ test('guidance leads capture answers and reach the admin queue', async () => {
   assert.ok(lead, 'new guidance lead should be listed');
   assert.equal(lead.notes, 'Prefers evening batches.');
   assert.equal(lead.phone, '+91 90000 12345');
+  assert.ok(lead.consentAt, 'admin sees when consent was given');
+  assert.equal(lead.policyVersion, created.body.data.policyVersion);
 
   const updated = await api(`/api/admin/guidance/${lead.id}`, {
     method: 'PATCH',
@@ -267,12 +313,15 @@ test('enrollment stores the server-side fee, not a client-supplied amount', asyn
       phone: '+91 94926 20142',
       paymentMethod: 'UPI / QR',
       amount: 1,
+      acceptTerms: true,
     },
   });
   assert.equal(res.status, 201);
   assert.equal(res.body.data.amount, 7999);
   assert.equal(res.body.data.status, 'pending');
   assert.match(res.body.data.reference, /^CHARDHO-ENR-/);
+  assert.ok(res.body.data.termsAcceptedAt, 'terms acceptance timestamp is stored');
+  assert.match(res.body.data.policyVersion, /^\d{4}-\d{2}-\d{2}$/);
   state.enrollmentId = res.body.data.id;
 });
 
@@ -284,9 +333,37 @@ test('unknown courses cannot be enrolled into', async () => {
       track: 'With Placements',
       studentName: 'Test User',
       phone: '+919492620142',
+      acceptTerms: true,
     },
   });
   assert.equal(res.status, 404);
+});
+
+test('enrollment without terms acceptance is rejected, not silently stored', async () => {
+  const res = await api('/api/enrollments', {
+    method: 'POST',
+    body: {
+      courseId: 'fs-web',
+      track: 'With Placements',
+      studentName: 'No Terms',
+      phone: '+91 90000 44444',
+    },
+  });
+  assert.equal(res.status, 422);
+  assert.equal(res.body.error.code, 'validation_failed');
+  assert.ok(JSON.stringify(res.body).includes('Terms'));
+
+  const wrong = await api('/api/enrollments', {
+    method: 'POST',
+    body: {
+      courseId: 'fs-web',
+      track: 'With Placements',
+      studentName: 'False Terms',
+      phone: '+91 90000 44444',
+      acceptTerms: false,
+    },
+  });
+  assert.equal(wrong.status, 422, 'acceptTerms must be exactly true');
 });
 
 test('counseling enquiries are stored and validated', async () => {
@@ -297,16 +374,31 @@ test('counseling enquiries are stored and validated', async () => {
       phone: '+91 94926 20142',
       course: 'Full-Stack Web Development',
       message: 'Please share the evening batch timings and fee options.',
+      consent: true,
     },
   });
   assert.equal(ok.status, 201);
   assert.equal(ok.body.data.status, 'new');
+  assert.ok(ok.body.data.consentAt, 'consent timestamp is echoed back');
+  assert.match(ok.body.data.policyVersion, /^\d{4}-\d{2}-\d{2}$/);
 
   const bad = await api('/api/contact', {
     method: 'POST',
     body: { name: 'X', phone: '1', message: 'hi' },
   });
   assert.equal(bad.status, 422);
+
+  const noConsent = await api('/api/contact', {
+    method: 'POST',
+    body: {
+      name: 'No Consent',
+      phone: '+91 90000 66666',
+      message: 'Please call me about the data analytics batch.',
+    },
+  });
+  assert.equal(noConsent.status, 422, 'enquiry without consent must be rejected');
+  assert.equal(noConsent.body.error.code, 'validation_failed');
+
   state.enquiryId = ok.body.data.id;
 });
 
@@ -691,7 +783,7 @@ test('the React app and its assets are served by the API server', async () => {
   }
 
   // Client-side routes must return the shell, not a 404.
-  for (const route of ['/courses', '/courses/fs-web', '/verify?credential=CHARDHO-FS-2026-8841', '/portal/student', '/portals']) {
+  for (const route of ['/courses', '/courses/fs-web', '/verify?credential=CHARDHO-FS-2026-8841', '/portal/student', '/portals', '/terms', '/fee-policy', '/privacy']) {
     const response = await fetch(baseUrl + route, { headers: { accept: 'text/html' } });
     assert.equal(response.status, 200, `${route} should serve the SPA shell`);
     assert.match(await response.text(), /<div id="root"/);

@@ -94,6 +94,8 @@ CREATE TABLE IF NOT EXISTS enrollments (
   status         TEXT NOT NULL DEFAULT 'pending'
                  CHECK (status IN ('pending', 'verified', 'cancelled')),
   notes          TEXT,
+  terms_accepted_at TEXT,
+  policy_version    TEXT,
   created_at     TEXT NOT NULL,
   updated_at     TEXT NOT NULL
 );
@@ -110,6 +112,8 @@ CREATE TABLE IF NOT EXISTS enquiries (
   message    TEXT NOT NULL,
   status     TEXT NOT NULL DEFAULT 'new'
              CHECK (status IN ('new', 'contacted', 'closed')),
+  consent_at     TEXT,
+  policy_version TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -145,6 +149,8 @@ CREATE TABLE IF NOT EXISTS guidance_leads (
   answers                   TEXT NOT NULL DEFAULT '{}',
   notes                     TEXT,
   status                    TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'contacted', 'closed')),
+  consent_at                TEXT,
+  policy_version            TEXT,
   created_at                TEXT NOT NULL,
   updated_at                TEXT NOT NULL
 );

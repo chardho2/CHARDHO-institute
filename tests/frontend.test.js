@@ -25,6 +25,7 @@ const pages = {
   Guidance: read('web/src/pages/GuidancePage.jsx'),
   Verify: read('web/src/pages/VerifyPage.jsx'),
   Contact: read('web/src/pages/ContactPage.jsx'),
+  Legal: read('web/src/pages/LegalPage.jsx'),
   Student: read('web/src/pages/portals/StudentPortal.jsx'),
   FacultyPortal: read('web/src/pages/portals/FacultyPortal.jsx'),
   Admin: read('web/src/pages/portals/AdminPortal.jsx'),
@@ -92,6 +93,9 @@ test('every public page and portal has a React route', () => {
     'courses',
     'courses/:courseId',
     'guidance',
+    'terms',
+    'fee-policy',
+    'privacy',
     'faculty',
     'verify',
     'contact',
@@ -132,6 +136,9 @@ test('pages talk to the real backend endpoints', () => {
   assert.match(pages.Guidance, /\/api\/guidance\/recommend/);
   assert.match(pages.Guidance, /\/api\/guidance\/leads/);
   assert.match(read('web/src/components/GuidanceAssistant.jsx'), /\/api\/guidance\/ask/);
+  assert.match(read('web/src/components/EnrollModal.jsx'), /acceptTerms/);
+  assert.match(pages.Contact, /consent: accepted/);
+  assert.match(pages.Guidance, /consent: accepted/);
 });
 
 test('accessibility and touch ergonomics are built in', () => {
@@ -179,6 +186,47 @@ test('course guidance is an automated, site-wide feature', () => {
   assert.match(pages.Guidance, /Send my plan to admissions/);
   assert.match(pages.Guidance, /useSearchParams/, 'interest deep links from the home page must preselect');
   assert.match(read('web/src/components/Layout.jsx'), /'\/guidance'/);
+});
+
+test('terms, fee policy and privacy pages are published with enforced consent', () => {
+  const footer = read('web/src/components/Footer.jsx');
+  const consent = read('web/src/components/PolicyConsent.jsx');
+  const serverPolicies = read('server/lib/policies.js');
+  const clientPolicies = read('web/src/lib/policies.js');
+
+  assert.match(app, /<LegalPage slug="terms" \/>/);
+  assert.match(app, /<LegalPage slug="fee-policy" \/>/);
+  assert.match(app, /<LegalPage slug="privacy" \/>/);
+  assert.match(pages.Legal, /Terms & Conditions/);
+  assert.match(pages.Legal, /Fee & Refund Policy/);
+  assert.match(pages.Legal, /Privacy & Security/);
+  assert.match(pages.Legal, /With Placements/);
+  assert.match(pages.Legal, /₹29,999/);
+  assert.match(pages.Legal, /Refund of fees paid/);
+  assert.match(pages.Legal, /bcrypt/);
+  assert.match(pages.Legal, /rate limits|Rate limits/i);
+  assert.match(pages.Legal, /POLICY_VERSION/);
+  assert.match(pages.Legal, /role="alert"|aria-label="On this page"/);
+
+  for (const href of ['/terms', '/fee-policy', '/privacy']) {
+    assert.ok(footer.includes(`to="${href}"`), `footer must link ${href}`);
+  }
+
+  assert.match(consent, /type="checkbox"/);
+  assert.match(consent, /required/);
+  assert.match(consent, /Terms &amp; Conditions/);
+  assert.match(read('web/src/components/EnrollModal.jsx'), /<PolicyConsent/);
+  assert.match(pages.Contact, /<PolicyConsent/);
+  assert.match(pages.Guidance, /<PolicyConsent/);
+  assert.match(read('web/src/pages/portals/AdminPortal.jsx'), /termsAcceptedAt/);
+  assert.match(read('web/src/pages/portals/AdminPortal.jsx'), /consentAt/);
+
+  const serverVersion = serverPolicies.match(/POLICY_VERSION = '([^']+)'/)[1];
+  const clientVersion = clientPolicies.match(/POLICY_VERSION = '([^']+)'/)[1];
+  assert.equal(clientVersion, serverVersion, 'client and server policy versions must stay in step');
+  assert.ok(serverPolicies.includes('/terms'));
+  assert.ok(serverPolicies.includes('/fee-policy'));
+  assert.ok(serverPolicies.includes('/privacy'));
 });
 
 test('the installable PWA points at correct icons and React routes', () => {

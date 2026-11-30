@@ -17,6 +17,18 @@ const pageMeta = {
     'Which Course Is Best for You? | Chardho Career Guidance',
     'Answer five quick questions and get a personalised course recommendation based on 2026 hiring demand, your background and budget.',
   ],
+  '/terms': [
+    'Terms & Conditions | Chardho Aspire Institute',
+    'The rules for using the Chardho website, reserving a seat, enrolling, assessments, certificates and placement support at the Hindupur campus.',
+  ],
+  '/fee-policy': [
+    'Fee & Refund Policy | Chardho Aspire Institute',
+    'Published fees, dual fee tracks, instalment schedules, scholarships, batch transfers and the refund tiers at the Hindupur campus.',
+  ],
+  '/privacy': [
+    'Privacy & Security | Chardho Aspire Institute',
+    'What data the campus collects, the controls that protect it, retention periods, sharing rules and the rights students can exercise.',
+  ],
   '/faculty': [
     'Faculty Directory | Chardho Aspire Institute',
     'Meet the practising engineers and mentors who teach in the Hindupur labs.',

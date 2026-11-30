@@ -65,6 +65,9 @@ export default function Footer() {
             <li><Link to="/verify" className="transition hover:text-brand-600 dark:hover:text-accent-400">Verify a certificate</Link></li>
             <li><Link to="/contact" className="transition hover:text-brand-600 dark:hover:text-accent-400">Campus visit & counselling</Link></li>
             <li><Link to="/portals" className="transition hover:text-brand-600 dark:hover:text-accent-400">All portals</Link></li>
+            <li><Link to="/terms" className="transition hover:text-brand-600 dark:hover:text-accent-400">Terms &amp; conditions</Link></li>
+            <li><Link to="/fee-policy" className="transition hover:text-brand-600 dark:hover:text-accent-400">Fee &amp; refund policy</Link></li>
+            <li><Link to="/privacy" className="transition hover:text-brand-600 dark:hover:text-accent-400">Privacy &amp; security</Link></li>
           </ul>
         </div>
 
@@ -96,7 +99,12 @@ export default function Footer() {
       <div className="border-t border-slate-200 py-5 dark:border-white/10" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
         <div className="container-page flex flex-col items-center justify-between gap-2 text-[11px] text-slate-500 sm:flex-row dark:text-slate-400">
           <p>© {year} Chardho LLP · Chardho Aspire Institute, Hindupur. All rights reserved.</p>
-          <p className="font-semibold">Built for the students of Hindupur & Sri Sathya Sai district.</p>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-semibold sm:justify-end">
+            <Link to="/terms" className="transition hover:text-brand-600 dark:hover:text-accent-400">Terms</Link>
+            <Link to="/fee-policy" className="transition hover:text-brand-600 dark:hover:text-accent-400">Fee policy</Link>
+            <Link to="/privacy" className="transition hover:text-brand-600 dark:hover:text-accent-400">Privacy & security</Link>
+            <span className="hidden text-slate-400 sm:inline dark:text-slate-500">Built for Hindupur &amp; Sri Sathya Sai district.</span>
+          </div>
         </div>
       </div>
     </footer>

@@ -30,6 +30,7 @@ import { api } from '../lib/api';
 import { cx, money } from '../lib/format';
 import { useToast } from '../context/ToastProvider';
 import { Badge, Button, Field, Input, Spinner, Textarea } from '../components/ui';
+import PolicyConsent from '../components/PolicyConsent';
 
 const steps = [
   {
@@ -106,6 +107,8 @@ function LeadForm({ answers, course }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(null);
+  const [accepted, setAccepted] = useState(false);
+  const [consentError, setConsentError] = useState(null);
 
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
 
@@ -114,6 +117,11 @@ function LeadForm({ answers, course }) {
     setError(null);
     if (form.name.trim().length < 2) return setError('Please share your name.');
     if (form.phone.replace(/\D/g, '').length < 10) return setError('Enter a mobile number the advisor can reach.');
+    if (!accepted) {
+      setConsentError('Please accept the privacy notice so an advisor can call you.');
+      return;
+    }
+    setConsentError(null);
     setBusy(true);
     try {
       const payload = await api.post('/api/guidance/leads', {
@@ -123,6 +131,7 @@ function LeadForm({ answers, course }) {
         notes: form.notes.trim() || undefined,
         answers,
         recommendedCourseId: course?.id,
+        consent: accepted,
       });
       setSaved(payload.data);
       push('Your guidance plan is with the admissions desk.', 'success');
@@ -197,6 +206,16 @@ function LeadForm({ answers, course }) {
           className="min-h-[80px]"
         />
       </Field>
+      <PolicyConsent
+        id="guide-consent"
+        scope="guidance"
+        checked={accepted}
+        onChange={(value) => {
+          setAccepted(value);
+          if (value) setConsentError(null);
+        }}
+        error={consentError}
+      />
       {error && (
         <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
           {error}

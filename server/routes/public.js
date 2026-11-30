@@ -5,6 +5,7 @@ import { ApiError } from '../lib/errors.js';
 import { validate } from '../middleware/validate.js';
 import { writeLimiter, verifyLimiter } from '../middleware/rate-limit.js';
 import { reference } from '../lib/ids.js';
+import { POLICY_UPDATED_AT, POLICY_VERSION, POLICIES } from '../lib/policies.js';
 import {
   serializeAnnouncement,
   serializeCertificate,
@@ -43,6 +44,9 @@ const enrollmentSchema = z.object({
   email: z.string().trim().email().max(160).optional().or(z.literal('')).transform((v) => v || null),
   paymentMethod: z.enum(['UPI / QR', 'Card', 'Bank / EMI']).default('UPI / QR'),
   notes: z.string().trim().max(500).optional(),
+  acceptTerms: z.boolean().default(false).refine((value) => value === true, {
+    message: 'Accept the Terms, Fee Policy and Privacy notice to reserve a seat',
+  }),
 });
 
 const contactSchema = z.object({
@@ -51,6 +55,9 @@ const contactSchema = z.object({
   email: z.string().trim().email().max(160).optional().or(z.literal('')).transform((v) => v || null),
   course: z.string().trim().max(160).optional(),
   message: z.string().trim().min(5).max(2000),
+  consent: z.boolean().default(false).refine((value) => value === true, {
+    message: 'Accept the privacy notice so we can contact you',
+  }),
 });
 
 function findPublishedCourse(id) {
@@ -58,6 +65,17 @@ function findPublishedCourse(id) {
   if (!course) throw ApiError.notFound('That course is not available');
   return course;
 }
+
+// ------------------------------------------------------------------- Legal
+router.get('/legal', (_req, res) => {
+  res.json({
+    data: {
+      version: POLICY_VERSION,
+      updatedAt: POLICY_UPDATED_AT,
+      policies: POLICIES,
+    },
+  });
+});
 
 // ---------------------------------------------------------------- Catalog
 router.get(
@@ -119,8 +137,9 @@ router.post(
 
     run(
       `INSERT INTO enrollments (id, user_id, student_name, phone, email, course_id, course_title,
-                                track, amount_inr, payment_method, status, notes, created_at, updated_at)
-       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+                                track, amount_inr, payment_method, status, notes,
+                                terms_accepted_at, policy_version, created_at, updated_at)
+       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
       id,
       studentName,
       phone,
@@ -131,6 +150,8 @@ router.post(
       amount,
       paymentMethod,
       notes ?? null,
+      timestamp,
+      POLICY_VERSION,
       timestamp,
       timestamp,
     );
@@ -153,8 +174,8 @@ router.post(
     const id = reference('ENQ');
     const timestamp = new Date().toISOString();
     run(
-      `INSERT INTO enquiries (id, name, phone, email, course, message, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?)`,
+      `INSERT INTO enquiries (id, name, phone, email, course, message, status, consent_at, policy_version, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`,
       id,
       name,
       phone,
@@ -162,10 +183,12 @@ router.post(
       course ?? null,
       message,
       timestamp,
+      POLICY_VERSION,
+      timestamp,
       timestamp,
     );
     res.status(201).json({
-      data: { id, status: 'new', createdAt: timestamp },
+      data: { id, status: 'new', consentAt: timestamp, policyVersion: POLICY_VERSION, createdAt: timestamp },
       message: 'Counseling request received! Our Hindupur advisor will call you shortly.',
     });
   },

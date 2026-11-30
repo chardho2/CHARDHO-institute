@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import config from '../config.js';
 import { get, run, transaction } from '../db.js';
 import { hashPassword } from '../lib/passwords.js';
+import { POLICY_VERSION } from '../lib/policies.js';
 import { DEMO_ACCOUNTS } from '../seed.js';
 
 if (!config.demoMode) {
@@ -186,8 +187,9 @@ const summary = transaction(() => {
     const id = `CHARDHO-ENQ-${enquiry.key}`;
     if (get('SELECT 1 AS ok FROM enquiries WHERE id = ?', id)) continue;
     run(
-      `INSERT INTO enquiries (id, name, phone, email, course, message, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO enquiries (id, name, phone, email, course, message, status,
+                              consent_at, policy_version, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       enquiry.name,
       enquiry.phone,
@@ -195,6 +197,8 @@ const summary = transaction(() => {
       enquiry.course,
       enquiry.message,
       enquiry.status,
+      isoDaysAgo(enquiry.daysAgo),
+      POLICY_VERSION,
       isoDaysAgo(enquiry.daysAgo),
       isoDaysAgo(enquiry.daysAgo),
     );

@@ -23,18 +23,42 @@ export function createApp() {
   app.set('trust proxy', config.trustProxy);
 
   // The React bundle is served from this origin and the only third party is
-  // Google Fonts; the inline theme bootstrap script rules out a strict CSP here.
-  // Framing is allowed so the app can also run inside hosted preview panels;
-  // re-enable frameguard if clickjacking protection is required. Other helmet
-  // protections stay on; tighten CSP/framing at the reverse proxy if needed.
+  // A restrictive CSP: scripts/styles only from this origin (plus the inline theme
+  // bootstrap and Google Fonts), images from this origin/data/blob, no plugins and
+  // no cross-origin form posts. frame-ancestors is deliberately left out so the
+  // app can run inside hosted preview panels; add `frame-ancestors 'none'` at the
+  // reverse proxy if clickjacking protection is required.
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", "'unsafe-inline'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          connectSrc: ["'self'"],
+          workerSrc: ["'self'", 'blob:'],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          manifestSrc: ["'self'"],
+        },
+      },
       crossOriginEmbedderPolicy: false,
       crossOriginResourcePolicy: { policy: 'cross-origin' },
       frameguard: false,
     }),
   );
+
+  app.use((req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    // Authenticated API responses must never be cached by a shared proxy.
+    if (req.headers.authorization) res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
 
   if (config.corsOrigins.length) {
     app.use(
@@ -76,6 +100,7 @@ export function createApp() {
         status: 'ok',
         endpoints: {
           catalog: ['GET /api/courses', 'GET /api/courses/:id', 'GET /api/faculty', 'GET /api/announcements'],
+          legal: ['GET /api/legal'],
           public: [
             'POST /api/enrollments',
             'POST /api/contact',

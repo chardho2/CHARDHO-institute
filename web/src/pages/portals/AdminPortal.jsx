@@ -405,6 +405,14 @@ function AdminDashboard({ user }) {
                           <p className="font-extrabold text-slate-900 dark:text-white">{row.studentName}</p>
                           <p className="text-[10px] text-slate-500 dark:text-slate-400">{row.phone}</p>
                           <p className="font-mono text-[10px] text-slate-400">{row.reference}</p>
+                          {row.termsAcceptedAt ? (
+                            <p className="mt-1 inline-flex items-center gap-1 text-[9px] font-bold text-emerald-600 dark:text-emerald-400">
+                              <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
+                              Terms v{row.policyVersion} · {formatDate(row.termsAcceptedAt)}
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-[9px] font-bold text-amber-600 dark:text-amber-400">No terms acceptance on record</p>
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           <p className="font-semibold text-slate-800 dark:text-slate-200">{row.courseTitle}</p>
@@ -494,6 +502,11 @@ function AdminDashboard({ user }) {
                     <p className="text-[10px] text-slate-500 dark:text-slate-400">
                       {lead.phone}
                       {lead.email ? ` · ${lead.email}` : ''} · {formatDateTime(lead.createdAt)}
+                    </p>
+                    <p className={cx('mt-0.5 text-[9px] font-bold', lead.consentAt ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400')}>
+                      {lead.consentAt
+                        ? `Consent v${lead.policyVersion} · ${formatDateTime(lead.consentAt)}`
+                        : 'Consent not recorded (legacy lead)'}
                     </p>
                   </div>
                   <Badge tone={lead.status === 'new' ? 'brand' : lead.status === 'contacted' ? 'gold' : 'slate'}>
@@ -678,6 +691,11 @@ function AdminDashboard({ user }) {
                   <p className="text-[10px] text-slate-500 dark:text-slate-400">
                     {enquiry.phone}
                     {enquiry.email ? ` · ${enquiry.email}` : ''} · {formatDateTime(enquiry.createdAt)}
+                  </p>
+                  <p className={cx('mt-0.5 text-[9px] font-bold', enquiry.consentAt ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400')}>
+                    {enquiry.consentAt
+                      ? `Consent v${enquiry.policyVersion} · ${formatDateTime(enquiry.consentAt)}`
+                      : 'Consent not recorded (legacy enquiry)'}
                   </p>
                 </div>
                 <Badge tone={enquiry.status === 'new' ? 'brand' : enquiry.status === 'contacted' ? 'gold' : 'slate'}>

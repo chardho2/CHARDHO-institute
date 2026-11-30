@@ -5,6 +5,7 @@ import { ApiError } from '../lib/errors.js';
 import { validate } from '../middleware/validate.js';
 import { writeLimiter } from '../middleware/rate-limit.js';
 import { reference } from '../lib/ids.js';
+import { POLICY_VERSION } from '../lib/policies.js';
 import { serializeCourse, serializeGuidanceLead } from '../lib/serialize.js';
 import { answerQuestion, recommend } from '../lib/guidance.js';
 
@@ -38,6 +39,9 @@ const leadSchema = z.object({
   recommendedCourseId: z.string().trim().max(64).optional(),
   answers: profileSchema.partial().optional(),
   notes: z.string().trim().max(500).optional(),
+  consent: z.boolean().default(false).refine((value) => value === true, {
+    message: 'Accept the privacy notice so an advisor can contact you',
+  }),
 });
 
 function publishedCourses() {
@@ -96,8 +100,8 @@ router.post('/leads', writeLimiter, validate({ body: leadSchema }), (req, res) =
   run(
     `INSERT INTO guidance_leads (id, name, phone, email, interest, goal, background, budget, maths,
                                  recommended_course_id, recommended_course_title, match_percent,
-                                 answers, notes, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`,
+                                 answers, notes, status, consent_at, policy_version, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`,
     id,
     name,
     phone,
@@ -112,6 +116,8 @@ router.post('/leads', writeLimiter, validate({ body: leadSchema }), (req, res) =
     matchPercent,
     JSON.stringify(answers ?? {}),
     notes ?? null,
+    timestamp,
+    POLICY_VERSION,
     timestamp,
     timestamp,
   );

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, CreditCard, Landmark, Smartphone } from 'lucide-react';
 import { api } from '../lib/api';
 import { cx, money } from '../lib/format';
+import { POLICY_VERSION } from '../lib/policies';
 import { Button, Field, Input, Modal } from './ui';
+import PolicyConsent from './PolicyConsent';
 import { useToast } from '../context/ToastProvider';
 
 const paymentMethods = [
@@ -20,6 +22,8 @@ export default function EnrollModal({ course, open, onClose, initialTrack = 'Wit
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+  const [accepted, setAccepted] = useState(false);
+  const [consentError, setConsentError] = useState(null);
 
   useEffect(() => {
     if (!open) return;
@@ -30,6 +34,8 @@ export default function EnrollModal({ course, open, onClose, initialTrack = 'Wit
     setSubmitting(false);
     setError(null);
     setResult(null);
+    setAccepted(false);
+    setConsentError(null);
   }, [open, initialTrack, course?.id]);
 
   if (!course) return null;
@@ -46,6 +52,11 @@ export default function EnrollModal({ course, open, onClose, initialTrack = 'Wit
       setError('Enter a reachable mobile number with at least 10 digits.');
       return;
     }
+    if (!accepted) {
+      setConsentError('Please accept the Terms, Fee Policy and Privacy notice to reserve a seat.');
+      return;
+    }
+    setConsentError(null);
     setSubmitting(true);
     try {
       const payload = await api.post('/api/enrollments', {
@@ -54,6 +65,7 @@ export default function EnrollModal({ course, open, onClose, initialTrack = 'Wit
         studentName: name.trim(),
         phone: phone.trim(),
         paymentMethod,
+        acceptTerms: accepted,
       });
       setResult(payload.data);
       push(payload.message || 'Seat reserved. Our advisor will call you shortly.', 'success');
@@ -213,6 +225,17 @@ export default function EnrollModal({ course, open, onClose, initialTrack = 'Wit
             </span>
           </div>
 
+          <PolicyConsent
+            id="enroll-consent"
+            scope="enrollment"
+            checked={accepted}
+            onChange={(value) => {
+              setAccepted(value);
+              if (value) setConsentError(null);
+            }}
+            error={consentError}
+          />
+
           {error && (
             <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
               {error}
@@ -223,7 +246,7 @@ export default function EnrollModal({ course, open, onClose, initialTrack = 'Wit
             {submitting ? 'Reserving your seat…' : 'Confirm enrollment'}
           </Button>
           <p className="text-center text-[10px] text-slate-400">
-            By confirming you agree to be contacted by the Chardho admissions team.
+            Your acceptance is timestamped with policy version {POLICY_VERSION} for your records.
           </p>
         </form>
       )}
