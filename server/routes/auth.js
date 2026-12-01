@@ -13,6 +13,7 @@ import { createOtp, verifyOtp } from '../lib/otp.js';
 import { verifyGoogleIdToken } from '../lib/google.js';
 import { serializeUser } from '../lib/serialize.js';
 import { normalizePhone } from '../lib/phone.js';
+import { setSessionCookie, clearSessionCookie } from '../lib/session-cookie.js';
 
 const router = Router();
 
@@ -72,11 +73,12 @@ function findUser(role, identifier) {
   return candidates.find((user) => normalizePhone(user.phone) === phone) ?? null;
 }
 
-function loginResponse(req, user) {
+function loginResponse(req, res, user) {
   const { token, expiresAt } = issueToken(user, {
     ip: req.ip,
     userAgent: req.get('user-agent'),
   });
+  setSessionCookie(req, res, token, expiresAt);
   return {
     token,
     tokenType: 'Bearer',
@@ -100,7 +102,7 @@ router.post('/login', authLimiter, validate({ body: loginSchema }), (req, res) =
     throw new ApiError(401, 'pin_required', 'Enter the correct Hindupur campus PIN');
   }
 
-  res.json({ data: loginResponse(req, user), message: `Welcome back, ${user.name}` });
+  res.json({ data: loginResponse(req, res, user), message: `Welcome back, ${user.name}` });
 });
 
 // ------------------------------------------------------------------ OTP login
@@ -145,7 +147,7 @@ router.post('/otp/verify', authLimiter, validate({ body: otpVerifySchema }), (re
     throw ApiError.unauthorized(reason);
   }
 
-  res.json({ data: loginResponse(req, user), message: `Welcome back, ${user.name}` });
+  res.json({ data: loginResponse(req, res, user), message: `Welcome back, ${user.name}` });
 });
 
 // ----------------------------------------------------------------- Google
@@ -180,7 +182,7 @@ router.post('/google', authLimiter, validate({ body: googleSchema }), async (req
       );
     }
     res.json({
-      data: loginResponse(req, user),
+      data: loginResponse(req, res, user),
       message: `Signed in with Google as ${user.name}`,
     });
   } catch (error) {
@@ -195,6 +197,7 @@ router.get('/me', authenticate, (req, res) => {
 
 router.post('/logout', authenticate, (req, res) => {
   revokeSession(req.session.jti);
+  clearSessionCookie(req, res);
   res.json({ data: { loggedOut: true } });
 });
 

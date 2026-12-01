@@ -342,9 +342,12 @@ tar -czf documents-backup.tgz -C server/data documents
 ## How the frontend uses the backend
 
 - `web/src/lib/api.js` is the only place that talks to `/api`: it adds the Bearer
-  token from `sessionStorage`, times out stalled requests, emits typed
-  `ApiError`s and clears the session on `401`, which sends the app back to the
-  login gate.
+  token from memory or `sessionStorage`, times out stalled requests, emits typed
+  `ApiError`s and clears the session on a `401` for the *current* token, which
+  sends the app back to the login gate. A slow `401` from an older session can
+  never wipe a newer sign-in. Sign-in also sets the HttpOnly
+  `chardho_session` cookie, so the API keeps working in embedded previews where
+  Web Storage is blocked; the cookie is only used when no Bearer header is sent.
 - `AuthProvider` restores the session from `GET /api/auth/me` on load and exposes
   `login`, `loginWithOtp`, `requestOtp` and `logout`.
 - `AccessGate` wraps the router, waits for `AuthProvider` to restore the session
@@ -408,9 +411,10 @@ acceptances are distinguishable from old ones.
 All responses are JSON. Success bodies use `{ "data": ... }` (lists add
 `"meta"`), errors use `{ "error": { "code", "message", "details?" } }`.
 
-All routes except the open paths below require
-`Authorization: Bearer <token>`. The login screen itself is served by the React
-shell; the API gate rejects unauthenticated calls with `401 unauthorized`.
+All routes except the open paths below require `Authorization: Bearer <token>`
+or the HttpOnly `chardho_session` cookie that sign-in sets. The login screen
+itself is served by the React shell; the API gate rejects unauthenticated calls
+with `401 unauthorized` and a friendly `Sign in to continue` message.
 
 ### Open before login
 
@@ -660,7 +664,9 @@ default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
   any API response.
 - Every JWT is tied to a `sessions` row, so logout, account deactivation and
   admin password resets revoke tokens immediately. Sessions expire (`12h`) and
-  expired rows are purged at boot.
+  expired rows are purged at boot. The same JWT is mirrored into an HttpOnly,
+  `SameSite=Lax` cookie (Secure on HTTPS) so browser storage cannot lock a
+  signed-in user out; logout revokes the session and clears the cookie.
 - Role-based middleware guards `/api/student`, `/api/faculty`, `/api/admin`;
   students can only read their own records and faculty only their own notes.
 - Google sign-in accepts only ID tokens minted for this site's client ID, from
@@ -752,7 +758,8 @@ DATABASE_URL='postgresql://…test…' npm run test:pg  # same suites on Postgre
   student/faculty/admin RBAC, attendance roll-call permissions and corrections,
   course
   CRUD, announcements, admin metrics, error envelopes, and the React build being
-  served with SPA fallback (including immutable asset caching), plus document
+  served with SPA fallback (including immutable asset caching), the HttpOnly
+  session cookie working on its own, plus document
   upload signature checks, token scoping, rejection reasons, admin review and the
   PostgreSQL SQL translator (`?` → `$n`, `LIKE` → `ILIKE`).
 - `tests/frontend.test.js` — verifies the React toolchain and design tokens,

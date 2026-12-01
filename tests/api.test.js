@@ -565,6 +565,42 @@ test('student can sign in with a password and read their session', async () => {
   assert.equal(me.body.data.user.email, DEMO_ACCOUNTS.student.email);
 });
 
+test('sign-in also sets an HttpOnly cookie for storage-blocked previews', async () => {
+  const response = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      role: 'student',
+      identifier: DEMO_ACCOUNTS.student.email,
+      password: DEMO_ACCOUNTS.student.password,
+    }),
+  });
+  assert.equal(response.status, 200);
+
+  const sessionLine = response.headers
+    .getSetCookie()
+    .find((line) => line.startsWith('chardho_session='));
+  assert.ok(sessionLine, 'login should set the session cookie');
+  assert.match(sessionLine, /HttpOnly/i);
+  assert.match(sessionLine, /SameSite=Lax/i);
+  const cookie = sessionLine.split(';')[0];
+
+  const me = await fetch(`${baseUrl}/api/auth/me`, { headers: { cookie } });
+  assert.equal(me.status, 200, 'the cookie alone must authenticate the request');
+  assert.equal((await me.json()).data.user.email, DEMO_ACCOUNTS.student.email);
+
+  const portal = await fetch(`${baseUrl}/api/student/dashboard`, { headers: { cookie } });
+  assert.equal(portal.status, 200, 'cookie sessions can read portal data');
+  assert.equal(portal.headers.get('cache-control'), 'no-store');
+
+  const logout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { cookie } });
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get('set-cookie') || '', /chardho_session=;/);
+
+  const after = await fetch(`${baseUrl}/api/auth/me`, { headers: { cookie } });
+  assert.equal(after.status, 401, 'logout must revoke the cookie session too');
+});
+
 test('students can sign in with their roll number', async () => {
   const data = await login('student', DEMO_ACCOUNTS.student.rollNo, DEMO_ACCOUNTS.student.password);
   assert.equal(data.user.rollNo, DEMO_ACCOUNTS.student.rollNo);

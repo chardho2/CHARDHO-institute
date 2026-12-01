@@ -7,6 +7,7 @@ import config from './config.js';
 import { get } from './db.js';
 import { globalLimiter } from './middleware/rate-limit.js';
 import { authenticate } from './middleware/auth.js';
+import { readSessionCookie } from './lib/session-cookie.js';
 import { apiNotFound, errorHandler } from './middleware/error.js';
 import publicRoutes from './routes/public.js';
 import authRoutes from './routes/auth.js';
@@ -61,7 +62,7 @@ export function createApp() {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     // Authenticated API responses must never be cached by a shared proxy.
-    if (req.headers.authorization) res.setHeader('Cache-Control', 'no-store');
+    if (req.headers.authorization || readSessionCookie(req)) res.setHeader('Cache-Control', 'no-store');
     next();
   });
 

@@ -1,13 +1,19 @@
 import { get } from '../db.js';
 import { verifyToken } from '../lib/tokens.js';
 import { ApiError } from '../lib/errors.js';
+import { readSessionCookie } from '../lib/session-cookie.js';
 
-/** Extract and verify the bearer token, then load the current user. */
+/**
+ * Extract and verify the session token, then load the current user. The
+ * Authorization header is preferred; the HttpOnly cookie is the fallback that
+ * keeps sandboxed previews (where Web Storage throws) signed in.
+ */
 export function authenticate(req, _res, next) {
   const header = req.get('authorization') || '';
-  const [scheme, token] = header.split(' ');
-  if (!token || scheme.toLowerCase() !== 'bearer') {
-    return next(ApiError.unauthorized('Provide a Bearer access token'));
+  const [scheme, bearer] = header.split(' ');
+  const token = bearer && scheme.toLowerCase() === 'bearer' ? bearer : readSessionCookie(req);
+  if (!token) {
+    return next(ApiError.unauthorized('Sign in to continue'));
   }
 
   let payload;
