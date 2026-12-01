@@ -1,4 +1,8 @@
-const BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
+// A WordPress install injects window.CHARDHO_WP before the bundle runs. The
+// plugin exposes the same routes under /wp-json/chardho/v1/api/*, so the whole
+// client works unchanged on PHP hosting.
+const WP_CONFIG = typeof window !== 'undefined' ? window.CHARDHO_WP : null;
+const BASE = (WP_CONFIG?.restUrl || import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
 export const API_BASE = BASE;
 export const TOKEN_KEY = 'chardho.token';
 
@@ -84,6 +88,7 @@ export const CLIENT_BUILD = 'web-2026-12-02c';
 
 async function request(path, { method = 'GET', body, auth = true, timeout = 15000 } = {}) {
   const headers = { accept: 'application/json', 'x-chardho-client': CLIENT_BUILD };
+  if (WP_CONFIG?.nonce) headers['x-wp-nonce'] = WP_CONFIG.nonce;
   const token = getToken();
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (token) {

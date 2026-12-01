@@ -1,6 +1,6 @@
-import { ApiError } from './api';
+import { ApiError, API_BASE } from './api';
 
-const BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
+const BASE = API_BASE;
 export const DOCUMENT_TOKEN_KEY = 'chardho.docToken';
 
 // Same in-memory fallback as the main API token: a preview that blocks

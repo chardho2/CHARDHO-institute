@@ -17,7 +17,9 @@
     "db:stats": "node --disable-warning=ExperimentalWarning server/scripts/db-stats.js",
     "seed:demo": "node --disable-warning=ExperimentalWarning server/scripts/seed-demo.js",
     "db:migrate-pg": "node --disable-warning=ExperimentalWarning server/scripts/migrate-sqlite-to-postgres.js",
-    "test:pg": "TEST_DATABASE_URL=\"$DATABASE_URL\" node --disable-warning=ExperimentalWarning server/scripts/drop-pg-schema.js && TEST_DATABASE_URL=\"$DATABASE_URL\" npm test"
+    "test:pg": "TEST_DATABASE_URL=\"$DATABASE_URL\" node --disable-warning=ExperimentalWarning server/scripts/drop-pg-schema.js && TEST_DATABASE_URL=\"$DATABASE_URL\" npm test",
+    "build:wp": "vite build --config web/vite.wp.config.js",
+    "wp:zips": "bash wordpress/build-zips.sh"
   },
   "repository": {
     "type": "git",
