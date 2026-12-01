@@ -140,6 +140,11 @@ The UI is built as a small design system rather than page-by-page CSS:
 - **Components:** gradient primary / secondary / gold buttons, badges, stat
   cards, skeletons with shimmer, empty states, glass sticky header, focus-trapped
   dialogs, toast stack, reveal animations.
+- **Login stage:** `LoginBackdrop.jsx` paints a CSS-only animated campus
+  mainframe behind the sign-in card — aurora glows, a perspective grid, orbit
+  rings, binary rails, packets and a scanline. It is decorative (`aria-hidden`,
+  `pointer-events-none`), uses no canvas or external assets, and stops under
+  `prefers-reduced-motion`.
 - **Course cards** show both fee tracks side by side; the detail page explains
   what each track includes and carries the chosen track into the enrollment modal.
 - **Loading and failure states** exist for every fetch (skeletons or retry copy),

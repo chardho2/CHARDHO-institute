@@ -297,6 +297,29 @@ test('the whole website is behind a campus login gate', () => {
   assert.match(serverApp, /app\.get\('\/api\/health'/);
 });
 
+test('the login stage has a decorative, reduced-motion-safe tech backdrop', () => {
+  const backdrop = read('web/src/components/LoginBackdrop.jsx');
+  const reducedMotion = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+
+  assert.match(pages.Login, /<LoginBackdrop \/>/);
+  assert.match(backdrop, /aria-hidden="true"/);
+  assert.match(backdrop, /pointer-events-none/, 'the animation never eats clicks');
+  assert.match(backdrop, /login-tech-matrix/);
+  assert.match(backdrop, /login-tech-floor/);
+  assert.match(backdrop, /login-tech-rings/);
+  assert.match(backdrop, /login-tech-code-rail/);
+  assert.match(backdrop, /login-tech-particle/);
+  assert.match(backdrop, /Array\.from\(\{ length: 26 \}/);
+  assert.doesNotMatch(backdrop, /<canvas|requestAnimationFrame|<img|https?:\/\//, 'CSS only, with no canvas or network assets');
+
+  assert.match(css, /@keyframes login-aurora-drift/);
+  assert.match(css, /@keyframes login-floor-scroll/);
+  assert.match(css, /@keyframes login-code-rise/);
+  assert.match(css, /animation: perspective|transform: perspective/);
+  assert.match(reducedMotion, /\.login-tech-particle/);
+  assert.match(reducedMotion, /animation: none !important/);
+});
+
 test('Google and OTP sign-in are available for campus accounts', () => {
   const login = pages.Login;
   const google = read('web/src/components/GoogleSignIn.jsx');

@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthProvider';
 import { useToast } from '../context/ToastProvider';
 import { Button, Field, Input, Spinner } from '../components/ui';
 import GoogleSignIn from '../components/GoogleSignIn';
+import LoginBackdrop from '../components/LoginBackdrop';
 import { cx } from '../lib/format';
 
 const roles = [
@@ -174,15 +175,8 @@ export default function LoginPage() {
 
   return (
     <div className="relative min-h-dvh overflow-hidden bg-ink-950 text-white">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(55% 65% at 18% 8%, rgba(34,211,238,0.22), transparent 60%), radial-gradient(50% 60% at 88% 18%, rgba(245,158,11,0.18), transparent 60%), radial-gradient(45% 60% at 60% 100%, rgba(79,70,229,0.32), transparent 65%)',
-        }}
-      />
-      <div className="relative mx-auto grid min-h-dvh w-full max-w-6xl items-center gap-10 px-5 py-10 sm:px-8 lg:grid-cols-[1.05fr_0.95fr] lg:py-14">
+      <LoginBackdrop />
+      <div className="relative z-10 mx-auto grid min-h-dvh w-full max-w-6xl items-center gap-10 px-5 py-10 sm:px-8 lg:grid-cols-[1.05fr_0.95fr] lg:py-14">
         <section className="hidden lg:block">
           <div className="flex items-center gap-3">
             <img
@@ -218,7 +212,7 @@ export default function LoginPage() {
           <ul className="mt-8 grid max-w-lg gap-3 text-xs font-semibold text-slate-200">
             {[
               'Student, faculty and administrator accounts with role-based access',
-              'Password sign-in or student OTP; admin also needs the campus PIN',
+              'Password, Google or OTP sign-in; admin also needs the campus PIN',
               'Private admissions documents stay inside the authenticated session',
             ].map((item) => (
               <li key={item} className="flex items-start gap-2.5">
@@ -237,6 +231,14 @@ export default function LoginPage() {
                 {tag}
               </span>
             ))}
+          </div>
+
+          <div className="mt-7 inline-flex items-center gap-2 font-mono text-[9px] font-bold uppercase tracking-[0.22em] text-accent-300/70">
+            <span className="relative flex h-2 w-2" aria-hidden="true">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-40" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+            </span>
+            Campus intranet · Role-based access · IST
           </div>
         </section>
 
@@ -259,7 +261,7 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <div className="rounded-[1.75rem] border border-white/10 bg-white p-5 text-slate-900 shadow-2xl sm:p-7">
+          <div className="login-card rounded-[1.75rem] border border-white/10 bg-white p-5 text-slate-900 sm:p-7">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-brand-700">
