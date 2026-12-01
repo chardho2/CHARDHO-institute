@@ -5,7 +5,9 @@ import { verifyDocumentToken, verifyToken } from '../lib/tokens.js';
 function bearer(req) {
   const header = req.get('authorization') || '';
   const [scheme, token] = header.split(' ');
-  return token && scheme.toLowerCase() === 'bearer' ? token : null;
+  if (token && scheme.toLowerCase() === 'bearer') return token;
+  // Preview proxies can strip Authorization; mirror the token header.
+  return req.get('x-chardho-token') || null;
 }
 
 /**

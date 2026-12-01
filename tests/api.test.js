@@ -601,6 +601,25 @@ test('sign-in also sets an HttpOnly cookie for storage-blocked previews', async 
   assert.equal(after.status, 401, 'logout must revoke the cookie session too');
 });
 
+test('the proxy-safe token header authenticates without Authorization', async () => {
+  const student = await login('student', DEMO_ACCOUNTS.student.email, DEMO_ACCOUNTS.student.password);
+  const me = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { 'x-chardho-token': student.token },
+  });
+  assert.equal(me.status, 200, 'a preview proxy may strip Authorization');
+  assert.equal((await me.json()).data.user.email, DEMO_ACCOUNTS.student.email);
+
+  const admin = await login('admin', DEMO_ACCOUNTS.admin.email, DEMO_ACCOUNTS.admin.password, { pin: '5152' });
+  const summary = await fetch(`${baseUrl}/api/admin/summary`, {
+    headers: { 'x-chardho-token': admin.token },
+  });
+  assert.equal(summary.status, 200);
+  assert.equal(summary.headers.get('cache-control'), 'no-store');
+
+  const missing = await fetch(`${baseUrl}/api/auth/me`);
+  assert.equal(missing.status, 401);
+});
+
 test('students can sign in with their roll number', async () => {
   const data = await login('student', DEMO_ACCOUNTS.student.rollNo, DEMO_ACCOUNTS.student.password);
   assert.equal(data.user.rollNo, DEMO_ACCOUNTS.student.rollNo);

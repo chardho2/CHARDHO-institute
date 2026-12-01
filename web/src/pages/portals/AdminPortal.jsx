@@ -317,7 +317,10 @@ function AdminDashboard({ user }) {
     setBusy(`doc:${document.id}`);
     try {
       const response = await fetch(`${API_BASE}/api/admin/documents/${document.id}/file`, {
-        headers: { authorization: `Bearer ${getToken()}` },
+        headers: {
+          authorization: `Bearer ${getToken()}`,
+          'x-chardho-token': getToken() || '',
+        },
         credentials: 'same-origin',
       });
       if (!response.ok) throw new Error('Could not open that document.');

@@ -43,6 +43,7 @@ test('session token survives blocked Web Storage and stale 401s', async () => {
     setToken('memory-only-token');
     await api.get('/api/probe');
     assert.equal(headers.authorization, 'Bearer memory-only-token', 'memory token is sent when storage throws');
+    assert.equal(headers['x-chardho-token'], 'memory-only-token', 'the proxy-safe token header is sent too');
 
     clearToken();
     assert.equal(globalThis.window.name, '', 'signing out clears the window-name session');

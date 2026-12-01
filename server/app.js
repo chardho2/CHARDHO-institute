@@ -66,7 +66,9 @@ export function createApp() {
     // cookie with every same-origin request.
     if (
       req.originalUrl.startsWith('/api') &&
-      (req.headers.authorization || readSessionCookie(req))
+      (req.headers.authorization ||
+        req.headers['x-chardho-token'] ||
+        readSessionCookie(req))
     ) {
       res.setHeader('Cache-Control', 'no-store');
     }
@@ -85,6 +87,7 @@ export function createApp() {
           'X-File-Name',
           'X-Enrollment-Id',
           'X-Chardho-Client',
+          'X-Chardho-Token',
         ],
         maxAge: 600,
       }),
@@ -103,7 +106,8 @@ export function createApp() {
           const client = req.get('x-chardho-client');
           console.log(
             `${req.method} ${req.originalUrl} ${res.statusCode} ${ms.toFixed(1)}ms` +
-              (client ? ` [${client}]` : ' [unversioned client]'),
+              (client ? ` [${client}]` : ' [unversioned client]') +
+              (req.authSource ? ` [via ${req.authSource}]` : ''),
           );
         }
       });

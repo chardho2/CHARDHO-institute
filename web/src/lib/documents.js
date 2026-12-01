@@ -46,7 +46,10 @@ async function errorFrom(response) {
 
 async function request(path, { method = 'GET', body, token, raw = false, headers: extraHeaders = {} } = {}) {
   const headers = { accept: 'application/json', ...extraHeaders };
-  if (token) headers.authorization = `Bearer ${token}`;
+  if (token) {
+    headers.authorization = `Bearer ${token}`;
+    headers['x-chardho-token'] = token;
+  }
   let payload = body;
   if (body !== undefined && !raw) {
     headers['content-type'] = 'application/json';
@@ -105,7 +108,7 @@ export const documentsApi = {
   },
   async file(token, id) {
     const response = await fetch(`${BASE}/api/documents/${encodeURIComponent(id)}/file`, {
-      headers: { authorization: `Bearer ${token}` },
+      headers: { authorization: `Bearer ${token}`, 'x-chardho-token': token },
       credentials: 'same-origin',
     });
     if (!response.ok) throw await errorFrom(response);

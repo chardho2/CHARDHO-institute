@@ -11,10 +11,16 @@ import { readSessionCookie } from '../lib/session-cookie.js';
 export function authenticate(req, _res, next) {
   const header = req.get('authorization') || '';
   const [scheme, bearer] = header.split(' ');
-  const token = bearer && scheme.toLowerCase() === 'bearer' ? bearer : readSessionCookie(req);
+  const bearerToken = bearer && scheme.toLowerCase() === 'bearer' ? bearer : null;
+  // Some preview proxies strip Authorization on redirect. The custom header
+  // carries the same signed token and is accepted as a fallback.
+  const headerToken = req.get('x-chardho-token') || null;
+  const cookieToken = readSessionCookie(req);
+  const token = bearerToken || headerToken || cookieToken;
   if (!token) {
     return next(ApiError.unauthorized('Sign in to continue'));
   }
+  req.authSource = bearerToken ? 'bearer' : headerToken ? 'header' : 'cookie';
 
   let payload;
   try {
