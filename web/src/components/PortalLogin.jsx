@@ -186,13 +186,16 @@ export default function PortalLogin({
 
           {mode === 'password' && (
             <form onSubmit={handlePassword} className="space-y-4" noValidate>
-              <Field label={role === 'student' ? 'Email or roll number' : 'Campus email'} htmlFor="login-identifier">
+              <Field
+                label={role === 'student' ? 'Email, mobile or roll number' : 'Campus email or mobile'}
+                htmlFor="login-identifier"
+              >
                 <Input
                   id="login-identifier"
                   value={identifier}
                   onChange={(event) => setIdentifier(event.target.value)}
                   autoComplete="username"
-                  inputMode="email"
+                  inputMode="text"
                   placeholder={demo.identifier}
                   required
                 />
@@ -241,9 +244,9 @@ export default function PortalLogin({
           {mode === 'otp' && otpStep === 'request' && (
             <form onSubmit={handleRequestOtp} className="space-y-4" noValidate>
               <Field
-                label={role === 'student' ? 'Registered mobile, email or roll number' : 'Campus email'}
+                label={role === 'student' ? 'Registered mobile, email or roll number' : 'Campus email or mobile'}
                 htmlFor="otp-identifier"
-                hint="A 6-digit code is generated for the contact on record. In demo mode it is shown here."
+                hint="Use the mobile number or email registered with the campus office. In demo mode the code is shown here."
               >
                 <Input
                   id="otp-identifier"

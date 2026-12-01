@@ -24,21 +24,21 @@ const roles = [
     id: 'student',
     label: 'Student',
     icon: GraduationCap,
-    hint: 'Email or roll number',
+    hint: 'Email, mobile or roll number',
     blurb: 'Courses, notes, timetable & certificates',
   },
   {
     id: 'faculty',
     label: 'Faculty',
     icon: Users,
-    hint: 'Campus email',
+    hint: 'Campus email or mobile',
     blurb: 'Teaching schedule, notes & batch students',
   },
   {
     id: 'admin',
     label: 'Admin',
     icon: ShieldCheck,
-    hint: 'Campus email',
+    hint: 'Campus email or mobile',
     blurb: 'Admissions, documents & campus operations',
   },
 ];
@@ -212,7 +212,7 @@ export default function LoginPage() {
           <ul className="mt-8 grid max-w-lg gap-3 text-xs font-semibold text-slate-200">
             {[
               'Student, faculty and administrator accounts with role-based access',
-              'Password, Google or OTP sign-in; admin also needs the campus PIN',
+              'Password, mobile OTP or Google sign-in; admin also needs the campus PIN',
               'Private admissions documents stay inside the authenticated session',
             ].map((item) => (
               <li key={item} className="flex items-start gap-2.5">
@@ -343,8 +343,12 @@ export default function LoginPage() {
                     value={identifier}
                     onChange={(event) => setIdentifier(event.target.value)}
                     autoComplete="username"
-                    inputMode={role === 'student' ? 'text' : 'email'}
-                    placeholder={role === 'student' ? 'you@chardho.com or HDP-2026-104' : 'you@chardho.com'}
+                    inputMode="text"
+                    placeholder={
+                      role === 'student'
+                        ? 'you@chardho.com, +91 94926 20142 or HDP-2026-104'
+                        : 'you@chardho.com or +91 94926 20142'
+                    }
                     required
                   />
                 </Field>
@@ -390,16 +394,21 @@ export default function LoginPage() {
             {mode === 'otp' && otpStep === 'request' && (
               <form onSubmit={handleRequestOtp} className="mt-4 space-y-3.5">
                 <Field
-                  label={role === 'student' ? 'Registered mobile, email or roll number' : 'Campus email'}
+                  label={role === 'student' ? 'Registered mobile, email or roll number' : 'Campus email or mobile'}
                   htmlFor="site-otp-identifier"
-                  hint="A 6-digit code is generated for the contact on record. The published demo code works in demo mode."
+                  hint="Use the mobile number or email registered with the campus office. The published demo code works in demo mode."
                 >
                   <Input
                     id="site-otp-identifier"
                     value={identifier}
                     onChange={(event) => setIdentifier(event.target.value)}
                     autoComplete="username"
-                    placeholder={role === 'student' ? 'student@chardho.com or HDP-2026-104' : 'you@chardho.com'}
+                    placeholder={
+                      role === 'student'
+                        ? 'student@chardho.com, +91 94926 20142 or HDP-2026-104'
+                        : 'you@chardho.com or +91 94926 20142'
+                    }
+                    inputMode="text"
                     required
                   />
                 </Field>

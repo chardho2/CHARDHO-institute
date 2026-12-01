@@ -17,8 +17,8 @@ verify or reject.
 - **Backend:** Express 4, Zod validation on every write
 - **Database:** SQLite by default (single file, WAL mode, 14 tables); PostgreSQL 14+ via `DATABASE_URL`
 - **Auth:** bcrypt password hashes + JWT access tokens with revocable sessions,
-  Google Identity Services sign-in, HMAC-hashed OTPs for students/faculty/admin,
-  campus PIN for administrators
+  email/roll/mobile sign-in, Google Identity Services, HMAC-hashed OTPs for
+  students/faculty/admin, campus PIN for administrators
 - **Serving:** Express serves the Vite build (`web/site`) with SPA fallback, so
   `/courses/fs-web`, `/verify` and `/portal/student` are real URLs
 
@@ -47,11 +47,11 @@ marks.
 
 ### Demo accounts (development / demo mode only)
 
-| Portal  | Email                 | Password     | Extra                                 |
-| ------- | --------------------- | ------------ | ------------------------------------- |
-| Student | `student@chardho.com` | `student123` | Roll ID `HDP-2026-104`, OTP `515201`  |
-| Faculty | `faculty@chardho.com` | `mentor123`  | OTP `515201`                          |
-| Admin   | `admin@chardho.com`   | `admin123`   | Campus PIN `5152`, OTP `515201` + PIN |
+| Portal  | Email                 | Mobile            | Password     | Extra                                 |
+| ------- | --------------------- | ----------------- | ------------ | ------------------------------------- |
+| Student | `student@chardho.com` | `+91 94926 20142` | `student123` | Roll ID `HDP-2026-104`, OTP `515201`  |
+| Faculty | `faculty@chardho.com` | `+91 94926 20143` | `mentor123`  | OTP `515201`                          |
+| Admin   | `admin@chardho.com`   | `+91 94926 20144` | `admin123`   | Campus PIN `5152`, OTP `515201` + PIN |
 
 Google sign-in is **not** enabled until `GOOGLE_CLIENT_ID` is configured. It maps
 a verified Google email to an existing student or faculty account; demo
@@ -520,10 +520,12 @@ curl -X POST localhost:3000/api/documents \
 | `GET` | `/api/auth/me` | Current user (Bearer token) |
 | `POST` | `/api/auth/logout` | Revokes the session |
 
-`identifier` may be an email or, for students, a roll ID. Administrators need
-the campus `pin` for password and OTP sign-in, and cannot use Google sign-in.
-Demo mode returns `demoCode` from the OTP request so the published demo can be
-exercised without an SMS provider.
+`identifier` may be the campus email, the mobile number on the account, or
+(for students) the roll ID. Mobile numbers may be typed as `+91 94926 20142`,
+`9492620142`, `09492620142` or `919492620142`; the server normalises them before
+matching. Administrators still need the campus `pin` for password and OTP
+sign-in, and cannot use Google sign-in. Demo mode returns `demoCode` from the
+OTP request so the published demo can be exercised without an SMS provider.
 
 Google sign-in requires `GOOGLE_CLIENT_ID` (a public Web application OAuth
 client ID) and that the Google account's verified email matches an existing

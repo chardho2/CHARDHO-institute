@@ -13,9 +13,14 @@ const here = dirname(fileURLToPath(import.meta.url));
 const seedData = JSON.parse(readFileSync(resolve(here, 'seed-data.json'), 'utf8'));
 
 export const DEMO_ACCOUNTS = Object.freeze({
-  student: { email: 'student@chardho.com', password: 'student123', rollNo: 'HDP-2026-104' },
-  faculty: { email: 'faculty@chardho.com', password: 'mentor123' },
-  admin: { email: 'admin@chardho.com', password: 'admin123' },
+  student: {
+    email: 'student@chardho.com',
+    password: 'student123',
+    phone: '+919492620142',
+    rollNo: 'HDP-2026-104',
+  },
+  faculty: { email: 'faculty@chardho.com', password: 'mentor123', phone: '+919492620143' },
+  admin: { email: 'admin@chardho.com', password: 'admin123', phone: '+919492620144' },
 });
 
 function now() {
@@ -385,11 +390,32 @@ function seedAttendance() {
 }
 
 /**
+ * Demo databases created before mobile sign-in existed have no phone number on
+ * the published accounts. Fill only an empty phone, so a number edited by the
+ * campus office is never overwritten.
+ */
+function backfillDemoPhones() {
+  if (!config.demoMode) return;
+  const timestamp = now();
+  for (const account of Object.values(DEMO_ACCOUNTS)) {
+    if (!account.phone) continue;
+    run(
+      `UPDATE users SET phone = ?, updated_at = ?
+       WHERE LOWER(email) = LOWER(?) AND (phone IS NULL OR phone = '')`,
+      account.phone,
+      timestamp,
+      account.email,
+    );
+  }
+}
+
+/**
  * Populate a brand-new database with the institute's catalog and demo accounts.
  * Returns a summary of what was created; safe to call on every boot.
  */
 export function seedDatabase({ force = false } = {}) {
   const backfilledSerials = backfillCertificateSerials();
+  backfillDemoPhones();
   const existingUsers = get('SELECT COUNT(*) AS count FROM users').count;
   const existingCourses = get('SELECT COUNT(*) AS count FROM courses').count;
   if (!force && (existingUsers > 0 || existingCourses > 0)) {
@@ -437,6 +463,7 @@ export function seedDatabase({ force = false } = {}) {
         name: 'Campus Administrator',
         email: DEMO_ACCOUNTS.admin.email,
         password: DEMO_ACCOUNTS.admin.password,
+        phone: DEMO_ACCOUNTS.admin.phone,
         department: 'Chardho LLP · Hindupur Operations',
       });
 
@@ -445,6 +472,7 @@ export function seedDatabase({ force = false } = {}) {
         name: 'T. Divya',
         email: DEMO_ACCOUNTS.faculty.email,
         password: DEMO_ACCOUNTS.faculty.password,
+        phone: DEMO_ACCOUNTS.faculty.phone,
         department: 'Lead Full-Stack Engineering',
       });
 
@@ -453,7 +481,7 @@ export function seedDatabase({ force = false } = {}) {
         name: 'Karthik Reddy',
         email: DEMO_ACCOUNTS.student.email,
         password: DEMO_ACCOUNTS.student.password,
-        phone: '+919492620142',
+        phone: DEMO_ACCOUNTS.student.phone,
         rollNo: DEMO_ACCOUNTS.student.rollNo,
         department: 'Full-Stack Web Development',
       });

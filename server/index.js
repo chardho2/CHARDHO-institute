@@ -32,11 +32,15 @@ const server = app.listen(config.port, config.host, () => {
   if (config.demoMode) {
     console.log(
       `[demo] Student: ${DEMO_ACCOUNTS.student.email} / ${DEMO_ACCOUNTS.student.password} ` +
-        `(roll ${DEMO_ACCOUNTS.student.rollNo})`,
+        `(mobile ${DEMO_ACCOUNTS.student.phone}, roll ${DEMO_ACCOUNTS.student.rollNo})`,
     );
-    console.log(`[demo] Faculty: ${DEMO_ACCOUNTS.faculty.email} / ${DEMO_ACCOUNTS.faculty.password}`);
     console.log(
-      `[demo] Admin:   ${DEMO_ACCOUNTS.admin.email} / ${DEMO_ACCOUNTS.admin.password} · PIN ${config.adminPin}`,
+      `[demo] Faculty: ${DEMO_ACCOUNTS.faculty.email} / ${DEMO_ACCOUNTS.faculty.password} ` +
+        `(mobile ${DEMO_ACCOUNTS.faculty.phone})`,
+    );
+    console.log(
+      `[demo] Admin:   ${DEMO_ACCOUNTS.admin.email} / ${DEMO_ACCOUNTS.admin.password} ` +
+        `(mobile ${DEMO_ACCOUNTS.admin.phone}) · PIN ${config.adminPin}`,
     );
   }
 });

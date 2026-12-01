@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import config from '../config.js';
-import { get } from '../db.js';
+import { all, get } from '../db.js';
 import { ApiError } from '../lib/errors.js';
 import { validate } from '../middleware/validate.js';
 import { authLimiter } from '../middleware/rate-limit.js';
@@ -12,6 +12,7 @@ import { issueToken, revokeSession } from '../lib/tokens.js';
 import { createOtp, verifyOtp } from '../lib/otp.js';
 import { verifyGoogleIdToken } from '../lib/google.js';
 import { serializeUser } from '../lib/serialize.js';
+import { normalizePhone } from '../lib/phone.js';
 
 const router = Router();
 
@@ -46,15 +47,29 @@ function safeCompare(a, b) {
 }
 
 function findUser(role, identifier) {
-  if (role === 'student') {
-    return get(
-      `SELECT * FROM users
-       WHERE role = 'student' AND (LOWER(email) = LOWER(?) OR UPPER(roll_no) = UPPER(?))`,
-      identifier,
-      identifier,
-    );
-  }
-  return get('SELECT * FROM users WHERE role = ? AND LOWER(email) = LOWER(?)', role, identifier);
+  const value = String(identifier ?? '').trim();
+
+  const byEmailOrRoll = role === 'student'
+    ? get(
+        `SELECT * FROM users
+         WHERE role = 'student' AND (LOWER(email) = LOWER(?) OR UPPER(roll_no) = UPPER(?))`,
+        value,
+        value,
+      )
+    : get('SELECT * FROM users WHERE role = ? AND LOWER(email) = LOWER(?)', role, value);
+  if (byEmailOrRoll) return byEmailOrRoll;
+
+  // Mobile numbers are stored in different shapes (with +91, spaces, a local
+  // trunk 0 or a bare 10-digit number), so compare normalised values rather
+  // than relying on the stored string. The role filter keeps the same number
+  // from crossing portals; emails never take this path.
+  const phone = value.includes('@') ? null : normalizePhone(value);
+  if (!phone) return null;
+  const candidates = all(
+    'SELECT * FROM users WHERE role = ? AND is_active = 1 AND phone IS NOT NULL ORDER BY created_at, id',
+    role,
+  );
+  return candidates.find((user) => normalizePhone(user.phone) === phone) ?? null;
 }
 
 function loginResponse(req, user) {

@@ -282,6 +282,7 @@ test('the whole website is behind a campus login gate', () => {
   assert.match(login, /id: 'faculty'/);
   assert.match(login, /id: 'admin'/);
   assert.match(login, /Campus PIN/);
+  assert.match(login, /Email, mobile or roll number/);
   assert.match(login, /loginWithOtp/);
   assert.match(login, /destinationFor/);
   assert.match(login, /no public sign-up/i);

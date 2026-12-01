@@ -570,6 +570,53 @@ test('students can sign in with their roll number', async () => {
   assert.equal(data.user.rollNo, DEMO_ACCOUNTS.student.rollNo);
 });
 
+test('students can sign in with the mobile number registered by the office', async () => {
+  for (const identifier of [
+    DEMO_ACCOUNTS.student.phone,
+    '+91 94926 20142',
+    '9492620142',
+    '09492620142',
+    '919492620142',
+  ]) {
+    const data = await login('student', identifier, DEMO_ACCOUNTS.student.password);
+    assert.equal(data.user.phone, DEMO_ACCOUNTS.student.phone);
+    assert.equal(data.user.role, 'student');
+  }
+
+  const unknown = await api('/api/auth/login', {
+    method: 'POST',
+    body: { role: 'student', identifier: '+91 90000 00000', password: DEMO_ACCOUNTS.student.password },
+  });
+  assert.equal(unknown.status, 401);
+
+  const wrongPortal = await api('/api/auth/login', {
+    method: 'POST',
+    body: {
+      role: 'faculty',
+      identifier: DEMO_ACCOUNTS.student.phone,
+      password: DEMO_ACCOUNTS.student.password,
+    },
+  });
+  assert.equal(wrongPortal.status, 401, 'a number cannot cross portals');
+});
+
+test('faculty and administrators can sign in with a registered mobile number', async () => {
+  const faculty = await login(
+    'faculty',
+    DEMO_ACCOUNTS.faculty.phone,
+    DEMO_ACCOUNTS.faculty.password,
+  );
+  assert.equal(faculty.user.role, 'faculty');
+
+  const admin = await login(
+    'admin',
+    DEMO_ACCOUNTS.admin.phone,
+    DEMO_ACCOUNTS.admin.password,
+    { pin: '5152' },
+  );
+  assert.equal(admin.user.role, 'admin');
+});
+
 test('wrong passwords and missing tokens are rejected', async () => {
   const bad = await api('/api/auth/login', {
     method: 'POST',
@@ -604,6 +651,22 @@ test('OTP login works in demo mode and rejects wrong codes', async () => {
   });
   assert.equal(ok.status, 200);
   assert.ok(ok.body.data.token);
+});
+
+test('OTP login accepts the mobile number on record', async () => {
+  const request = await api('/api/auth/otp/request', {
+    method: 'POST',
+    body: { identifier: '9492620142' },
+  });
+  assert.equal(request.status, 200);
+  assert.ok(request.body.data.demoCode);
+
+  const ok = await api('/api/auth/otp/verify', {
+    method: 'POST',
+    body: { identifier: '+91 94926 20142', code: request.body.data.demoCode },
+  });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.data.user.phone, DEMO_ACCOUNTS.student.phone);
 });
 
 test('OTP login also works for faculty and PIN-protected administrators', async () => {
