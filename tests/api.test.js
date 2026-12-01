@@ -84,7 +84,10 @@ test('security headers are hardened and authenticated API responses are not cach
   const response = await api('/api/legal', { raw: true });
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(response.headers.get('x-permitted-cross-domain-policies'), 'none');
-  assert.ok(response.headers.get('permissions-policy'), 'permissions policy should be set');
+  const permissions = response.headers.get('permissions-policy') || '';
+  assert.match(permissions, /camera=\(\)/);
+  assert.match(permissions, /microphone=\(self\)/, 'voice access needs the microphone for this origin');
+  assert.match(permissions, /geolocation=\(\)/);
   assert.ok(response.headers.get('content-security-policy'), 'a CSP should be present for API responses');
   assert.match(response.headers.get('referrer-policy') || '', /no-referrer|strict-origin/);
 

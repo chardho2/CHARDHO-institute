@@ -229,6 +229,35 @@ test('terms, fee policy and privacy pages are published with enforced consent', 
   assert.ok(serverPolicies.includes('/privacy'));
 });
 
+test('voice assistance is available from every page with safe fallbacks', () => {
+  const assistant = read('web/src/components/GuidanceAssistant.jsx');
+  const voice = read('web/src/lib/voice.js');
+  const layout = read('web/src/components/Layout.jsx');
+  const legal = read('web/src/pages/LegalPage.jsx');
+  const server = read('server/app.js');
+
+  assert.match(layout, /<GuidanceAssistant \/>/, 'voice access rides on the site-wide guide');
+  assert.match(voice, /webkitSpeechRecognition/);
+  assert.match(voice, /SpeechSynthesisUtterance/);
+  assert.match(voice, /speechSynthesis/);
+  assert.match(voice, /not-allowed/);
+  assert.match(voice, /No microphone was found/);
+  assert.match(voice, /en\[-_\]in/i, 'Indian English is the preferred voice');
+
+  assert.match(assistant, /Open the course guide with voice input/);
+  assert.match(assistant, /Ask by voice/);
+  assert.match(assistant, /Stop voice input/);
+  assert.match(assistant, /Read this reply aloud/);
+  assert.match(assistant, /voice\.listening/);
+  assert.match(assistant, /audio never reaches Chardho/);
+  assert.match(assistant, /aria-live="polite"/);
+  assert.match(assistant, /voice\.supported/);
+  assert.match(legal, /Voice assistance/);
+  assert.match(legal, /microphone allowed only for this site/);
+  assert.match(server, /microphone=\(self\)/);
+  assert.match(read('README.md'), /## Voice assistance/);
+});
+
 test('the installable PWA points at correct icons and React routes', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, '/');

@@ -172,6 +172,33 @@ each card.
 
 ---
 
+## Voice assistance
+
+Voice access is built into the site-wide course guide (`GuidanceAssistant`) and
+opens from a **Voice** pill on every page. It uses only browser-native APIs —
+`SpeechRecognition` / `webkitSpeechRecognition` for input and
+`speechSynthesis` for output — so there is no extra service, key or dependency:
+
+- **Speak a question** — tap the microphone, speak, and the final transcript is
+  sent as a normal `/api/guidance/ask` question. Interim words appear live.
+- **Listen to replies** — the speaker toggle in the guide header reads every new
+  reply aloud; each assistant bubble also has its own **Listen** button.
+- **Preferences** — the spoken-replies setting is remembered in `localStorage`
+  (`chardho.voice.auto`).
+- **Graceful fallback** — unsupported browsers simply keep the text box; blocked
+  microphones show a plain-language message with the campus phone number still
+  available.
+- **Privacy** — audio is handled by the browser's speech service and never
+  reaches Chardho. Only the final transcript is sent as text. The microphone
+  starts only after a user tap, stops on Stop/send/close, and the site's
+  `Permissions-Policy` permits the microphone for this origin only
+  (`camera=(), microphone=(self), geolocation=()`).
+
+Hosted previews/iframes must also grant `allow="microphone"` on the iframe for
+voice input to work; typing and spoken replies continue to work without it.
+
+---
+
 ## Database
 
 A real SQLite database ships with the backend — no separate server to install.
@@ -409,9 +436,10 @@ default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
   `X-Frame-Options`/`frame-ancestors` are deliberately relaxed so the site can
   run inside hosted preview panels; add `frame-ancestors 'none'` and re-enable
   `frameguard` at the reverse proxy for production clickjacking protection.
-  `X-Permitted-Cross-Domain-Policies: none`, `Permissions-Policy` (camera,
-  microphone and geolocation disabled) and `no-referrer` are sent with every
-  response, and authenticated API responses are marked `Cache-Control: no-store`.
+  `X-Permitted-Cross-Domain-Policies: none`, `Permissions-Policy` (camera and
+  geolocation disabled; microphone allowed for this origin's user-initiated
+  voice guide) and `no-referrer` are sent with every response, and authenticated
+  API responses are marked `Cache-Control: no-store`.
 - Policy consent is stored server-side with the exact policy version
   (`2026-11-30`); clients cannot backdate or choose a version. Forms missing
   consent are rejected with `422` before any insert.
@@ -462,8 +490,8 @@ npm test        # runs a Vite build first, then the suites
   served with SPA fallback (including immutable asset caching).
 - `tests/frontend.test.js` — verifies the React toolchain and design tokens,
   every route, the API client's token handling, page→endpoint wiring, legal
-  policy pages, consent enforcement, security headers, accessibility
-  affordances, PWA icons/manifest, the site-wide guidance assistant
+  policy pages, consent enforcement, security headers, voice assistance,
+  accessibility affordances, PWA icons/manifest, the site-wide guidance assistant
   and the removal of the legacy static implementation.
 
 Tests use an in-memory database and a throwaway JWT secret; they never touch

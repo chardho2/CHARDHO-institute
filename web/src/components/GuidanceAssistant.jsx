@@ -4,13 +4,20 @@ import {
   ArrowRight,
   Bot,
   MessageCircle,
+  Mic,
+  MicOff,
   Send,
   Sparkles,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
-import { money } from '../lib/format';
+import { cx, money } from '../lib/format';
+import { useSpeechRecognition, useSpeechSynthesis } from '../lib/voice';
 import { Spinner } from './ui';
+
+const VOICE_AUTO_KEY = 'chardho.voice.auto';
 
 const INITIAL_CHIPS = [
   'Which course is best now?',
@@ -20,7 +27,7 @@ const INITIAL_CHIPS = [
 ];
 
 const WELCOME =
-  'Namaste! I am the Chardho course guide. Ask me which program fits you in 2026, compare fees, check placement support or plan a campus visit.';
+  'Namaste! I am the Chardho course guide. Ask me which program fits you in 2026, compare fees, check placement support or plan a campus visit. You can type, or tap the microphone and speak.';
 
 export default function GuidanceAssistant() {
   const navigate = useNavigate();
@@ -30,8 +37,41 @@ export default function GuidanceAssistant() {
   const [suggestions, setSuggestions] = useState([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(() => {
+    try {
+      return window.localStorage.getItem(VOICE_AUTO_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [voiceNotice, setVoiceNotice] = useState(null);
   const listRef = useRef(null);
   const inputRef = useRef(null);
+  const skipAutoFocusRef = useRef(false);
+
+  const speech = useSpeechSynthesis();
+  const voice = useSpeechRecognition({
+    onFinal: (transcript) => {
+      setInput(transcript);
+      send(transcript);
+    },
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(VOICE_AUTO_KEY, autoSpeak ? '1' : '0');
+    } catch {
+      /* private mode */
+    }
+  }, [autoSpeak]);
+
+  useEffect(() => {
+    if (open) return;
+    voice.stop();
+    speech.stop();
+    setVoiceNotice(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
@@ -47,7 +87,11 @@ export default function GuidanceAssistant() {
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
+    if (skipAutoFocusRef.current) {
+      skipAutoFocusRef.current = false;
+      return undefined;
+    }
     const timer = setTimeout(() => inputRef.current?.focus(), 80);
     return () => clearTimeout(timer);
   }, [open]);
@@ -57,9 +101,11 @@ export default function GuidanceAssistant() {
     listRef.current?.scrollTo?.({ top: listRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, busy, open]);
 
-  const send = async (raw) => {
+  async function send(raw) {
     const text = String(raw || '').trim();
     if (!text || busy) return;
+    setVoiceNotice(null);
+    voice.clearError();
     const userMessage = { id: `u-${Date.now()}`, role: 'user', text };
     setMessages((current) => [...current, userMessage]);
     setInput('');
@@ -74,6 +120,7 @@ export default function GuidanceAssistant() {
       ]);
       setChips(data.quickReplies || []);
       setSuggestions(data.suggestions || []);
+      if (autoSpeak) speech.speak(data.reply);
     } catch (error) {
       setMessages((current) => [
         ...current,
@@ -88,14 +135,17 @@ export default function GuidanceAssistant() {
     } finally {
       setBusy(false);
     }
-  };
+  }
 
   const onSubmit = (event) => {
     event.preventDefault();
+    voice.stop();
     send(input);
   };
 
   const runFitCheck = () => {
+    voice.stop();
+    speech.stop();
     setOpen(false);
     if (window.location.pathname !== '/guidance') {
       navigate('/guidance');
@@ -104,20 +154,66 @@ export default function GuidanceAssistant() {
     }
   };
 
+  const toggleMic = () => {
+    setVoiceNotice(null);
+    voice.clearError();
+    if (voice.listening) {
+      voice.stop();
+      return;
+    }
+    inputRef.current?.blur();
+    speech.stop();
+    voice.start();
+  };
+
+  const openVoice = () => {
+    setVoiceNotice(null);
+    voice.clearError();
+    skipAutoFocusRef.current = true;
+    setOpen(true);
+    voice.start();
+  };
+
+  const toggleAutoSpeak = () => {
+    if (!speech.supported) {
+      setVoiceNotice('Spoken replies are not supported in this browser. You can still type or use the microphone.');
+      return;
+    }
+    const next = !autoSpeak;
+    setAutoSpeak(next);
+    if (!next) speech.stop();
+  };
+
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        aria-controls="guidance-assistant"
-        className="fixed right-4 z-[55] inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-brand-600 to-accent-500 px-4 py-3 text-xs font-extrabold text-white shadow-xl shadow-brand-600/30 transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 sm:right-6"
+      <div
+        className="fixed right-4 z-[55] flex items-center gap-2 sm:right-6"
         style={{ bottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}
       >
-        {open ? <X className="h-4 w-4" aria-hidden="true" /> : <MessageCircle className="h-4 w-4" aria-hidden="true" />}
-        {open ? 'Close guide' : 'Course guide'}
-        {!open && <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold-400 opacity-75" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-gold-400" /></span>}
-      </button>
+        {!open && voice.supported && (
+          <button
+            type="button"
+            onClick={openVoice}
+            aria-label="Open the course guide with voice input"
+            title="Ask by voice"
+            className="inline-flex h-11 items-center gap-1.5 rounded-full border border-brand-200 bg-white px-3.5 text-[11px] font-extrabold text-brand-700 shadow-lg shadow-brand-900/10 transition hover:border-brand-400 hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:border-brand-500/30 dark:bg-ink-900 dark:text-accent-300 dark:hover:bg-white/5"
+          >
+            <Mic className="h-4 w-4" aria-hidden="true" />
+            Voice
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          aria-controls="guidance-assistant"
+          className="relative inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-brand-600 to-accent-500 px-4 py-3 text-xs font-extrabold text-white shadow-xl shadow-brand-600/30 transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+        >
+          {open ? <X className="h-4 w-4" aria-hidden="true" /> : <MessageCircle className="h-4 w-4" aria-hidden="true" />}
+          {open ? 'Close guide' : 'Course guide'}
+          {!open && <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold-400 opacity-75" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-gold-400" /></span>}
+        </button>
+      </div>
 
       {open && (
         <div
@@ -136,18 +232,34 @@ export default function GuidanceAssistant() {
                 <p className="text-xs font-extrabold">Chardho course guide</p>
                 <p className="flex items-center gap-1 text-[10px] font-semibold text-brand-100">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                  Automated answers · instant
+                  {voice.supported ? 'Voice or text · instant' : 'Automated answers · instant'}
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close course guide"
-              className="rounded-lg p-1 text-white/80 transition hover:bg-white/15 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={toggleAutoSpeak}
+                aria-pressed={autoSpeak}
+                aria-label={autoSpeak ? 'Stop reading replies aloud' : 'Read replies aloud'}
+                title={speech.supported ? (autoSpeak ? 'Spoken replies are on' : 'Read replies aloud') : 'Spoken replies are not supported in this browser'}
+                className={cx(
+                  'rounded-lg p-1.5 transition',
+                  autoSpeak ? 'bg-white/20 text-white' : 'text-white/80 hover:bg-white/15 hover:text-white',
+                  !speech.supported && 'opacity-40',
+                )}
+              >
+                {autoSpeak ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close course guide"
+                className="rounded-lg p-1.5 text-white/80 transition hover:bg-white/15 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4 dark:bg-ink-950/60" aria-live="polite">
@@ -161,6 +273,17 @@ export default function GuidanceAssistant() {
                   }
                 >
                   {message.text}
+                  {message.role === 'assistant' && speech.supported && (
+                    <button
+                      type="button"
+                      onClick={() => speech.speak(message.text)}
+                      aria-label="Read this reply aloud"
+                      className="mt-1.5 flex items-center gap-1 rounded-md text-[9px] font-extrabold uppercase tracking-wider text-brand-600 opacity-70 transition hover:opacity-100 dark:text-accent-400"
+                    >
+                      <Volume2 className="h-3 w-3" aria-hidden="true" />
+                      Listen
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -223,17 +346,66 @@ export default function GuidanceAssistant() {
               <Sparkles className="h-3 w-3" aria-hidden="true" />
               Take the 60-second fit check
             </button>
+            {voice.listening && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 dark:border-rose-500/30 dark:bg-rose-500/10"
+              >
+                <span className="flex min-w-0 items-center gap-2 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500" />
+                  </span>
+                  <span className="truncate">{voice.interim ? `“${voice.interim}”` : 'Listening… speak your question'}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={voice.stop}
+                  className="shrink-0 rounded-md bg-white px-2 py-1 text-[9px] font-extrabold uppercase tracking-wider text-rose-700 ring-1 ring-rose-200 dark:bg-white/10 dark:text-rose-200 dark:ring-rose-500/30"
+                >
+                  Stop
+                </button>
+              </div>
+            )}
+
+            {(voice.error || voiceNotice) && !voice.listening && (
+              <p role="alert" className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-[10px] font-semibold leading-relaxed text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">
+                {voice.error || voiceNotice}
+              </p>
+            )}
+
             <form onSubmit={onSubmit} className="flex items-center gap-2">
               <label htmlFor="assistant-input" className="sr-only">Ask the course guide</label>
               <input
                 id="assistant-input"
                 ref={inputRef}
                 value={input}
-                onChange={(event) => setInput(event.target.value)}
+                onChange={(event) => {
+                  setInput(event.target.value);
+                  if (voice.error) voice.clearError();
+                }}
                 maxLength={500}
                 placeholder="Ask about fees, placements, best course…"
                 className="min-h-10 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-white/10 dark:bg-ink-950 dark:text-white dark:placeholder:text-slate-500"
               />
+              {voice.supported && (
+                <button
+                  type="button"
+                  onClick={toggleMic}
+                  aria-pressed={voice.listening}
+                  aria-label={voice.listening ? 'Stop voice input' : 'Ask by voice'}
+                  title={voice.listening ? 'Stop listening' : 'Ask by voice'}
+                  className={cx(
+                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition',
+                    voice.listening
+                      ? 'border-rose-500 bg-rose-600 text-white'
+                      : 'border-brand-200 bg-white text-brand-700 hover:border-brand-400 hover:bg-brand-50 dark:border-brand-500/30 dark:bg-ink-950 dark:text-accent-300 dark:hover:bg-white/5',
+                  )}
+                >
+                  {voice.listening ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={!input.trim() || busy}
@@ -244,8 +416,13 @@ export default function GuidanceAssistant() {
               </button>
             </form>
             <p className="mt-1.5 text-center text-[9px] text-slate-400">
-              Automated guidance. For a decision, confirm with the admissions desk.
+              Automated guidance. Confirm decisions with the admissions desk.
             </p>
+            {voice.supported && (
+              <p className="text-center text-[9px] text-slate-400">
+                Voice is processed by your browser — audio never reaches Chardho.
+              </p>
+            )}
           </div>
         </div>
       )}
