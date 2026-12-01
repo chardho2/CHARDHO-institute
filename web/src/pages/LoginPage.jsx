@@ -103,6 +103,17 @@ export default function LoginPage() {
     [role, location.pathname, location.search, navigate, push],
   );
 
+  // Sandboxed preview iframes may block native form submission entirely
+  // (Chrome logs "Blocked form submission... 'allow-forms' permission is not
+  // set"). Treat the button click and the Enter key as ordinary actions so
+  // signing in never depends on the iframe's allow-forms flag.
+  const submitOnEnter = (handler) => (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      handler(event);
+    }
+  };
+
   const handlePassword = async (event) => {
     event.preventDefault();
     setError(null);
@@ -336,7 +347,7 @@ export default function LoginPage() {
             </div>
 
             {mode === 'password' && (
-              <form onSubmit={handlePassword} className="mt-4 space-y-3.5">
+              <div className="mt-4 space-y-3.5" onKeyDown={submitOnEnter(handlePassword)}>
                 <Field label={activeRole.hint} htmlFor="site-login-identifier">
                   <Input
                     id="site-login-identifier"
@@ -383,16 +394,16 @@ export default function LoginPage() {
                     {error}
                   </p>
                 )}
-                <Button type="submit" size="lg" className="w-full" disabled={busy}>
+                <Button type="button" onClick={handlePassword} size="lg" className="w-full" disabled={busy}>
                   {busy ? <Spinner /> : null}
                   {busy ? 'Signing in…' : 'Sign in'}
                   {!busy && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
                 </Button>
-              </form>
+              </div>
             )}
 
             {mode === 'otp' && otpStep === 'request' && (
-              <form onSubmit={handleRequestOtp} className="mt-4 space-y-3.5">
+              <div className="mt-4 space-y-3.5" onKeyDown={submitOnEnter(handleRequestOtp)}>
                 <Field
                   label={role === 'student' ? 'Registered mobile, email or roll number' : 'Campus email or mobile'}
                   htmlFor="site-otp-identifier"
@@ -417,15 +428,15 @@ export default function LoginPage() {
                     {error}
                   </p>
                 )}
-                <Button type="submit" size="lg" className="w-full" disabled={busy}>
+                <Button type="button" onClick={handleRequestOtp} size="lg" className="w-full" disabled={busy}>
                   {busy ? <Spinner /> : <Smartphone className="h-4 w-4" aria-hidden="true" />}
                   {busy ? 'Sending…' : 'Send OTP'}
                 </Button>
-              </form>
+              </div>
             )}
 
             {mode === 'otp' && otpStep === 'verify' && (
-              <form onSubmit={handleVerifyOtp} className="mt-4 space-y-3.5">
+              <div className="mt-4 space-y-3.5" onKeyDown={submitOnEnter(handleVerifyOtp)}>
                 <Field
                   label="6-digit OTP"
                   htmlFor="site-otp-code"
@@ -474,7 +485,7 @@ export default function LoginPage() {
                     {error}
                   </p>
                 )}
-                <Button type="submit" size="lg" className="w-full" disabled={busy}>
+                <Button type="button" onClick={handleVerifyOtp} size="lg" className="w-full" disabled={busy}>
                   {busy ? <Spinner /> : null}
                   {busy ? 'Verifying…' : 'Verify & sign in'}
                 </Button>
@@ -490,7 +501,7 @@ export default function LoginPage() {
                 >
                   Use a different account
                 </button>
-              </form>
+              </div>
             )}
 
             {role !== 'admin' && <GoogleSignIn onCredential={handleGoogle} />}

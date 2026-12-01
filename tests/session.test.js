@@ -15,9 +15,11 @@ test('session token survives blocked Web Storage and stale 401s', async () => {
     logLevel: 'error',
   });
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const originalFetch = globalThis.fetch;
 
   try {
+    globalThis.window = { name: '', dispatchEvent() {} };
     Object.defineProperty(globalThis, 'sessionStorage', {
       configurable: true,
       value: {
@@ -42,6 +44,13 @@ test('session token survives blocked Web Storage and stale 401s', async () => {
     await api.get('/api/probe');
     assert.equal(headers.authorization, 'Bearer memory-only-token', 'memory token is sent when storage throws');
 
+    clearToken();
+    assert.equal(globalThis.window.name, '', 'signing out clears the window-name session');
+    globalThis.window.name = 'chardho.session.reloaded-token';
+    assert.equal(getToken(), 'reloaded-token', 'window.name restores a session after a preview reload');
+    setToken('fresh-token');
+    assert.equal(globalThis.window.name, 'chardho.session.fresh-token');
+
     let release;
     globalThis.fetch = () =>
       new Promise((resolve) => {
@@ -62,6 +71,8 @@ test('session token survives blocked Web Storage and stale 401s', async () => {
     globalThis.fetch = originalFetch;
     if (storage) Object.defineProperty(globalThis, 'sessionStorage', storage);
     else delete globalThis.sessionStorage;
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else delete globalThis.window;
     await vite.close();
   }
 });

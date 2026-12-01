@@ -15,11 +15,42 @@ export class ApiError extends Error {
 // Session storage is the normal place for the tab's Bearer token, but some
 // embedded previews and strict privacy modes block storage entirely. Keep a
 // module-level copy so a successful sign-in still works for this page even
-// when setItem throws.
+// when setItem throws, and mirror it into window.name so a reload of that
+// preview tab can restore the session too. window.name is the only browser
+// slot that survives a reload when both Web Storage and cookies are blocked.
+const WINDOW_TOKEN_PREFIX = 'chardho.session.';
 let memoryToken = null;
+
+function readWindowToken() {
+  try {
+    if (typeof window === 'undefined') return null;
+    const name = String(window.name || '');
+    if (!name.startsWith(WINDOW_TOKEN_PREFIX)) return null;
+    return name.slice(WINDOW_TOKEN_PREFIX.length) || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeWindowToken(value) {
+  try {
+    if (typeof window === 'undefined') return;
+    const name = String(window.name || '');
+    // Never overwrite a window name owned by another app.
+    if (value) window.name = `${WINDOW_TOKEN_PREFIX}${value}`;
+    else if (name.startsWith(WINDOW_TOKEN_PREFIX)) window.name = '';
+  } catch {
+    /* the frame may forbid touching window.name */
+  }
+}
 
 export function getToken() {
   if (memoryToken) return memoryToken;
+  const windowToken = readWindowToken();
+  if (windowToken) {
+    memoryToken = windowToken;
+    return windowToken;
+  }
   try {
     const stored = sessionStorage.getItem(TOKEN_KEY);
     if (stored) memoryToken = stored;
@@ -31,11 +62,12 @@ export function getToken() {
 
 export function setToken(value) {
   memoryToken = value || null;
+  writeWindowToken(memoryToken);
   try {
     if (memoryToken) sessionStorage.setItem(TOKEN_KEY, memoryToken);
     else sessionStorage.removeItem(TOKEN_KEY);
   } catch {
-    /* storage blocked — the in-memory token still covers this page */
+    /* storage blocked — memory and window.name still cover this tab */
   }
 }
 
