@@ -618,6 +618,16 @@ test('the proxy-safe token header authenticates without Authorization', async ()
 
   const missing = await fetch(`${baseUrl}/api/auth/me`);
   assert.equal(missing.status, 401);
+
+  const bogus = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { 'x-chardho-token': 'not-a-real-token' },
+  });
+  assert.equal(bogus.status, 401, 'a forged header token is rejected');
+
+  const escalation = await fetch(`${baseUrl}/api/admin/summary`, {
+    headers: { 'x-chardho-token': student.token },
+  });
+  assert.equal(escalation.status, 403, 'the header cannot bypass role checks');
 });
 
 test('students can sign in with their roll number', async () => {

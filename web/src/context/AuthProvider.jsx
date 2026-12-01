@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, clearToken, getToken, setToken as saveToken, CLIENT_BUILD } from '../lib/api';
+import { api, clearToken, getToken, setToken as saveToken } from '../lib/api';
 
 const AuthContext = createContext(null);
 
@@ -56,19 +56,6 @@ export function AuthProvider({ children }) {
     (payload) => {
       setToken(payload.token);
       setUser(payload.user);
-      // Diagnostic breadcrumb: confirms that the browser really received a
-      // token and that the API client can read it back after sign-in.
-      try {
-        const params = new URLSearchParams({
-          login: '1',
-          token: payload.token ? '1' : '0',
-          memory: getToken() ? '1' : '0',
-          build: CLIENT_BUILD,
-        });
-        fetch(`/api/health?${params}`, { cache: 'no-store' }).catch(() => {});
-      } catch {
-        /* diagnostics must never block sign-in */
-      }
       return payload.user;
     },
     [setToken],
