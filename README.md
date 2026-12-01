@@ -761,6 +761,9 @@ DATABASE_URL='postgresql://…test…' npm run test:pg  # same suites on Postgre
   affordances, PWA icons/manifest, the site-wide guidance assistant, attendance
   register wiring, document upload/review wiring and the removal of the legacy
   static implementation.
+- `tests/session.test.js` — loads the real API client through Vite with Web
+  Storage throwing, proving that sign-in tokens travel from memory in the
+  sandboxed preview iframe and that a slow 401 cannot clear a newer session.
 
 Tests use an in-memory SQLite database and a throwaway JWT secret by default;
 they never touch `server/data/chardho.db`. `npm run test:pg` first clears the

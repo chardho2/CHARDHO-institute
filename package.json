@@ -11,7 +11,7 @@
     "prestart": "npm run build",
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "pretest": "npm run build",
-    "test": "NODE_ENV=test JWT_SECRET=test-secret-not-for-production DB_PATH=:memory: node --disable-warning=ExperimentalWarning --test tests/api.test.js tests/frontend.test.js",
+    "test": "NODE_ENV=test JWT_SECRET=test-secret-not-for-production DB_PATH=:memory: node --disable-warning=ExperimentalWarning --test tests/api.test.js tests/frontend.test.js tests/session.test.js",
     "db:reset": "node --disable-warning=ExperimentalWarning server/scripts/reset-db.js",
     "create-admin": "node --disable-warning=ExperimentalWarning server/scripts/create-admin.js",
     "db:stats": "node --disable-warning=ExperimentalWarning server/scripts/db-stats.js",
