@@ -65,6 +65,44 @@ function resolveJwtSecret() {
 
 const dbPath = process.env.DB_PATH || resolve(dataDir, 'chardho.db');
 
+// PostgreSQL is opt-in. Setting DATABASE_URL switches every query helper to a
+// pg pool; otherwise the zero-install SQLite file remains the default.
+// Tests default to in-memory SQLite even if the developer has DATABASE_URL
+// exported. `npm run test:pg` passes TEST_DATABASE_URL explicitly.
+const testDatabaseUrl = (process.env.TEST_DATABASE_URL || '').trim();
+const databaseUrl = isTest ? testDatabaseUrl : (process.env.DATABASE_URL || '').trim();
+const dbEngine = (process.env.DB_ENGINE || (databaseUrl ? 'postgres' : 'sqlite')).toLowerCase();
+if (!['sqlite', 'postgres'].includes(dbEngine)) {
+  throw new Error("DB_ENGINE must be 'sqlite' or 'postgres'");
+}
+if (dbEngine === 'postgres' && !databaseUrl) {
+  throw new Error('DB_ENGINE=postgres requires DATABASE_URL to be set');
+}
+
+function postgresTarget(url) {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return `${parsed.hostname}${parsed.port ? `:${parsed.port}` : ''}/${parsed.pathname.replace(/^\//, '')}`;
+  } catch {
+    return 'configured PostgreSQL';
+  }
+}
+
+function resolvePostgresSsl(url) {
+  if (!url) return undefined;
+  let urlMode = null;
+  try {
+    urlMode = new URL(url).searchParams.get('sslmode');
+  } catch {
+    /* a keyword/value connection string; PGSSLMODE still applies */
+  }
+  const mode = (process.env.PGSSLMODE || urlMode || '').toLowerCase();
+  if (!mode || mode === 'disable') return undefined;
+  const strict = ['verify-ca', 'verify-full'].includes(mode) || bool(process.env.PGSSL_STRICT, false);
+  return { rejectUnauthorized: strict };
+}
+
 export const config = Object.freeze({
   nodeEnv,
   isProduction,
@@ -74,6 +112,10 @@ export const config = Object.freeze({
   trustProxy: int(process.env.TRUST_PROXY, 1),
 
   dbPath,
+  dbEngine,
+  databaseUrl,
+  postgresSsl: resolvePostgresSsl(databaseUrl),
+  postgresTarget: postgresTarget(databaseUrl),
   // Private admission documents live beside the database, outside the web root.
   documentsDir: resolve(
     repoRoot,

@@ -33,7 +33,10 @@ export function errorHandler(err, req, _res, _next) {
     status = 400;
     code = 'invalid_json';
     message = 'Request body must be valid JSON';
-  } else if (typeof err?.message === 'string' && err.message.includes('UNIQUE constraint failed')) {
+  } else if (
+    err?.code === '23505' ||
+    (typeof err?.message === 'string' && err.message.includes('UNIQUE constraint failed'))
+  ) {
     status = 409;
     code = 'conflict';
     message = 'A record with those details already exists';

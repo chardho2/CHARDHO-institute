@@ -8,6 +8,7 @@ import { seedDatabase, DEMO_ACCOUNTS } from '../server/seed.js';
 import { closeDatabase } from '../server/db.js';
 import { certificateVerificationUrl } from '../server/lib/certificates.js';
 import { verifyGoogleIdToken } from '../server/lib/google.js';
+import { toPostgresSql } from '../server/db/postgres-sql.js';
 
 let server;
 let baseUrl;
@@ -1014,7 +1015,7 @@ test('admin summary reports live institute metrics', async () => {
 test('admin can inspect the database inventory', async () => {
   const res = await api('/api/admin/database', { token: state.adminToken });
   assert.equal(res.status, 200);
-  assert.equal(res.body.data.engine, 'sqlite');
+  assert.match(res.body.data.engine, /^(sqlite|postgres)$/);
   assert.equal(res.body.data.tables.courses, 13);
   assert.equal(res.body.data.tables.users, 3);
   assert.ok(res.body.data.tables.guidance_leads >= 3);
@@ -1476,4 +1477,27 @@ test('the React app and its assets are served by the API server', async () => {
   const missing = await api('/api/definitely-not-a-route');
   assert.equal(missing.status, 404);
   assert.equal(missing.body.error.code, 'not_found');
+});
+
+
+test('tests never touch an exported production DATABASE_URL by accident', () => {
+  assert.equal(config.dbEngine, process.env.TEST_DATABASE_URL ? 'postgres' : 'sqlite');
+});
+
+test('the PostgreSQL adapter translates the SQLite query dialect', () => {
+  assert.equal(
+    toPostgresSql('SELECT * FROM users WHERE id = ? AND role = ?'),
+    'SELECT * FROM users WHERE id = $1 AND role = $2',
+  );
+  assert.equal(
+    toPostgresSql("SELECT '?' AS literal, ? AS value"),
+    "SELECT '?' AS literal, $1 AS value",
+  );
+  assert.equal(
+    toPostgresSql('SELECT ? -- a literal ? in a comment\n, ?'),
+    'SELECT $1 -- a literal ? in a comment\n, $2',
+  );
+  const search = toPostgresSql("SELECT * FROM courses WHERE title LIKE ?");
+  assert.match(search, /ILIKE \$1/, 'SQLite LIKE is case-insensitive, so it maps to ILIKE');
+  assert.doesNotMatch(toPostgresSql('ORDER BY name COLLATE NOCASE'), /COLLATE/i);
 });

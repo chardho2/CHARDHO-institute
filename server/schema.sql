@@ -1,4 +1,5 @@
--- Chardho Aspire Institute · backend schema (SQLite)
+-- Chardho Aspire Institute · backend schema (SQLite source of truth)
+-- server/db/postgres-worker.js converts this file for PostgreSQL at boot.
 -- All timestamps are ISO-8601 UTC strings. Money is stored in whole rupees.
 
 PRAGMA foreign_keys = ON;

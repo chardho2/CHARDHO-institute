@@ -100,7 +100,7 @@ export function sessionRoster(sessionId, courseId, date) {
       AND a.attendance_date = ?
      WHERE e.course_id = ?
        AND e.status != 'cancelled'
-     ORDER BY e.student_name COLLATE NOCASE`,
+     ORDER BY LOWER(e.student_name)`,
     sessionId,
     date,
     courseId,

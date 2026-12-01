@@ -1,7 +1,7 @@
 # Chardho Aspire Institute — React site + campus API
 
 The Hindupur campus platform: a **React 19 + Vite** frontend (premium light/dark
-design, installable PWA) on top of a real **Express + SQLite** backend that
+design, installable PWA) on top of a real **Express + SQLite/PostgreSQL** backend that
 persists the catalog, faculty, enrollments, serial-numbered certificates with
 verification QR codes, enquiries, notes, the weekly class timetable, class
 attendance and the three role portals. The **entire website is private**: every route opens through
@@ -13,9 +13,9 @@ verify or reject.
   jsPDF (lazy-loaded for syllabus and certificate PDFs)
 - **Guidance:** a rule-based recommendation engine + auto-reply assistant served
   by the API, with lead capture for the admissions team
-- **Runtime:** Node.js 22.5+ (uses the built-in `node:sqlite`)
+- **Runtime:** Node.js 22.5+ (built-in `node:sqlite`, or `pg` when PostgreSQL is configured)
 - **Backend:** Express 4, Zod validation on every write
-- **Database:** SQLite (single file, WAL mode, 14 tables)
+- **Database:** SQLite by default (single file, WAL mode, 14 tables); PostgreSQL 14+ via `DATABASE_URL`
 - **Auth:** bcrypt password hashes + JWT access tokens with revocable sessions,
   Google Identity Services sign-in, HMAC-hashed OTPs for students/faculty/admin,
   campus PIN for administrators
@@ -114,13 +114,16 @@ server/
   index.js                  Bootstrap: seed, purge sessions, listen, shutdown
   app.js                    Express app: API routers, React build + SPA fallback
   config.js                 Environment parsing, JWT secret, webDistDir
-  db.js                     SQLite connection, schema, query helpers, transactions
-  schema.sql                Tables and indexes
+  db.js                     Engine facade: synchronous all/get/run/transaction surface
+  db/sqlite.js              SQLite connection, schema, query helpers, transactions
+  db/postgres.js            PostgreSQL adapter (pg pool in a worker, same query surface)
+  db/postgres-sql.js        SQLite→PostgreSQL SQL translator
+  schema.sql                Tables and indexes (converted for PostgreSQL at boot)
   seed.js, seed-data.json   First-boot campus catalog
   routes/                   public, auth, documents, student, faculty, admin
   middleware/               auth, document auth, validation, rate limiting, error handling
-  lib/                      guidance engine, passwords, tokens, OTP, IDs, serializers
-  scripts/                  DB reset, demo cohort, DB stats, admin bootstrap
+  lib/                      guidance engine, passwords, tokens, OTP, IDs, serializers, database inventory
+  scripts/                  DB reset, demo cohort, DB stats, admin bootstrap, SQLite→Postgres migration
 tests/
   api.test.js               HTTP contract, auth, RBAC, validation, static serving
   frontend.test.js          React build, routing, API wiring, a11y, PWA checks
@@ -280,28 +283,56 @@ without a bearer token.
 
 ## Database
 
-A real SQLite database ships with the backend — no separate server to install.
-It is created on first boot at `server/data/chardho.db`, with 14 tables covering
-accounts, sessions, OTPs, the catalog, faculty, enrollments, enquiries,
+The backend ships with a real **SQLite** database — no separate server to
+install. It is created on first boot at `server/data/chardho.db`, with 14 tables
+covering accounts, sessions, OTPs, the catalog, faculty, enrollments, enquiries,
 certificates, study notes, guidance leads, admission document metadata, the
-weekly class timetable and class attendance.
-Enrollment, enquiry and guidance
-rows also carry the consent timestamp and accepted `policy_version`. The file is git-ignored runtime state; the schema
-lives in [`server/schema.sql`](server/schema.sql) and full documentation, an ERD
-and example queries are in [`docs/DATABASE.md`](docs/DATABASE.md).
+weekly class timetable and class attendance. Enrollment, enquiry and guidance
+rows also carry the consent timestamp and accepted `policy_version`.
+
+Set `DATABASE_URL` to switch the **same API** to PostgreSQL 14+ (Neon, Supabase,
+Render, RDS, or a local server). The tables are created idempotently on boot, and
+the existing SQLite file can be copied across:
 
 ```bash
-npm run db:stats     # engine, file size, row counts, indexes, integrity
-npm run seed:demo    # add a realistic cohort: students, enrollments, certs, notes
-npm run db:reset     # drop and re-seed (development only)
+# .env
+DATABASE_URL=postgresql://user:password@host:5432/chardho?sslmode=require
+
+DATABASE_URL='postgresql://…' npm run db:migrate-pg          # copy SQLite data
+DATABASE_URL='postgresql://…' npm run db:migrate-pg -- --force # replace target data
+```
+
+The schema lives in [`server/schema.sql`](server/schema.sql); the PostgreSQL
+adapter converts it at boot and translates `?` placeholders, `LIKE` and
+`COLLATE NOCASE` automatically. Full documentation, an ERD and example queries
+are in [`docs/DATABASE.md`](docs/DATABASE.md).
+
+For a local server without a managed account:
+
+```bash
+docker run --rm --name chardho-pg -e POSTGRES_PASSWORD=postgres \
+  -e POSTGRES_DB=chardho -p 5432:5432 postgres:16
+DATABASE_URL='postgresql://postgres:postgres@localhost:5432/chardho' npm start
+```
+
+```bash
+npm run db:stats       # engine, host/file, row counts, indexes, integrity
+npm run seed:demo      # add a realistic cohort: students, enrollments, certs, notes
+npm run db:reset       # drop and re-seed (development only)
+npm run test:pg        # full API suite against DATABASE_URL
 ```
 
 Admins can read a read-only inventory at `GET /api/admin/database` and the
-**Database** tab in the admin portal renders it live. Back up **both** the
-database and the private document directory:
+**Database** tab in the admin portal renders it live (engine, version, host/file,
+size and per-table counts). Back up **both** the database and the private
+document directory:
 
 ```bash
+# SQLite
 sqlite3 server/data/chardho.db ".backup backup.db"
+# PostgreSQL
+pg_dump "$DATABASE_URL" --format=custom --file=chardho.pgdump
+# either engine
 tar -czf documents-backup.tgz -C server/data documents
 ```
 
@@ -335,7 +366,7 @@ tar -czf documents-backup.tgz -C server/data documents
   `/api/guidance/leads` (with `consent: true`) and appear in the admin queue.
 - The student, faculty and admin dashboards call their role-scoped endpoints;
   notes, enrollment statuses, courses, certificates and enquiries are written to
-  SQLite and reflected immediately.
+  the database and reflected immediately.
 - Syllabus and certificate PDFs are generated in the browser (`web/src/lib/pdf.js`)
   and jsPDF is imported on demand, so it never blocks the initial page load.
 
@@ -598,7 +629,9 @@ Copy `.env.example` → `.env`. Key variables:
 | `JWT_EXPIRES_IN` | `12h` | |
 | `ADMIN_PIN` | `5152` | Second factor on the admin login form |
 | `GOOGLE_CLIENT_ID` | unset | Public OAuth client ID; enables Google sign-in |
-| `DB_PATH` | `server/data/chardho.db` | Must be on persistent storage |
+| `DB_PATH` | `server/data/chardho.db` | SQLite file; must be on persistent storage |
+| `DATABASE_URL` | unset | PostgreSQL URL; when set, PostgreSQL replaces SQLite |
+| `PGSSLMODE` | from the URL | `require` (encrypt, no CA check), `verify-full`, or `disable` |
 | `PUBLIC_SITE_URL` | request host | Canonical origin printed inside certificate QR codes |
 | `DEMO_MODE` | `true` in dev, `false` in prod | Demo accounts + OTP echo |
 | `CORS_ORIGIN` | same-origin only | Comma-separated extra origins |
@@ -640,7 +673,7 @@ default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
   are not counted. Limits are in-memory (per process).
 - Admission files are signature-checked (PDF/JPEG/PNG), capped at 5 MB, written
   with `0600` under `server/data/documents` (git-ignored, outside the web root)
-  and never served inline. Metadata, SHA-256, reviewer and status live in SQLite;
+  and never served inline. Metadata, SHA-256, reviewer and status live in the database;
   downloads require a student session or a seven-day token scoped to one
   enrollment. Rejection notes are required so applicants always see why.
 - Helmet is applied with a restrictive CSP (same-origin scripts, images and
@@ -673,13 +706,16 @@ default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
    ADMIN_EMAIL=director@chardho.com ADMIN_PASSWORD='long-strong-password' npm run create-admin
    ```
    (Or set `ADMIN_EMAIL`/`ADMIN_PASSWORD` before the first boot on an empty DB.)
-4. Put the SQLite file (`DB_PATH`) **and** `server/data/documents`
-   (`DOCUMENTS_DIR`) on a persistent volume. Back up both with
-   `sqlite3 chardho.db ".backup backup.db"` and a filesystem snapshot.
+4. Choose the database:
+   - **SQLite:** put `DB_PATH` **and** `server/data/documents`
+     (`DOCUMENTS_DIR`) on a persistent volume; back up with
+     `sqlite3 chardho.db ".backup backup.db"` and a filesystem snapshot.
+   - **PostgreSQL:** set `DATABASE_URL` (with `sslmode=require` for managed
+     providers), migrate with `npm run db:migrate-pg`, and back up with
+     `pg_dump`. Keep `DOCUMENTS_DIR` on persistent storage either way.
 5. Run behind TLS with a process manager (`systemd`, `pm2`, Docker, or the
-   platform's Node runtime). Health check: `GET /api/health`.
-6. Where structural changes are expected at scale, move to Postgres: only
-   `server/db.js` and the SQL dialect need to change; the API surface stays.
+   platform's Node runtime). Health check: `GET /api/health` reports the
+   database connection.
 
 ```bash
 # Example systemd unit body
@@ -693,7 +729,8 @@ Restart=always
 ## Tests
 
 ```bash
-npm test        # runs a Vite build first, then the suites
+npm test        # runs a Vite build first, then the suites on in-memory SQLite
+DATABASE_URL='postgresql://…test…' npm run test:pg  # same suites on PostgreSQL
 ```
 
 - `tests/api.test.js` — health, catalog/filters, database inventory, enrollment
@@ -703,7 +740,8 @@ npm test        # runs a Vite build first, then the suites
   course
   CRUD, announcements, admin metrics, error envelopes, and the React build being
   served with SPA fallback (including immutable asset caching), plus document
-  upload signature checks, token scoping, rejection reasons and admin review.
+  upload signature checks, token scoping, rejection reasons, admin review and the
+  PostgreSQL SQL translator (`?` → `$n`, `LIKE` → `ILIKE`).
 - `tests/frontend.test.js` — verifies the React toolchain and design tokens,
   every route, the API client's token handling, page→endpoint wiring, legal
   policy pages, consent enforcement, security headers, accessibility
@@ -711,8 +749,9 @@ npm test        # runs a Vite build first, then the suites
   register wiring, document upload/review wiring and the removal of the legacy
   static implementation.
 
-Tests use an in-memory database and a throwaway JWT secret; they never touch
-`server/data/chardho.db`.
+Tests use an in-memory SQLite database and a throwaway JWT secret by default;
+they never touch `server/data/chardho.db`. `npm run test:pg` first clears the
+schema at `DATABASE_URL`, so only point it at a disposable PostgreSQL database.
 
 ---
 
@@ -736,9 +775,9 @@ npm run create-admin -- <email> <password>
   the code; plug in an SMS or email provider there to deliver it. Google
   sign-in works without a delivery provider. Contact/enrollment notifications
   are stored but not sent.
-- **Multi-instance scaling / managed database:** SQLite and in-memory rate
-  limits assume one process. Migrate to Postgres + a shared limiter store when
-  you need horizontal scaling.
+- **Multi-instance scaling / managed database:** PostgreSQL is supported via
+  `DATABASE_URL`; the in-memory rate limiter still assumes one process, so add a
+  shared limiter store before running many replicas.
 - **Cloud document scanning / OCR:** uploads are type- and size-checked and
   reviewed by a human, but there is no antivirus, OCR or third-party KYC
   integration. Course images remain URLs (as the admin form expects).

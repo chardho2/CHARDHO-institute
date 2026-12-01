@@ -49,12 +49,12 @@ function findUser(role, identifier) {
   if (role === 'student') {
     return get(
       `SELECT * FROM users
-       WHERE role = 'student' AND (email = ? COLLATE NOCASE OR UPPER(roll_no) = UPPER(?))`,
+       WHERE role = 'student' AND (LOWER(email) = LOWER(?) OR UPPER(roll_no) = UPPER(?))`,
       identifier,
       identifier,
     );
   }
-  return get('SELECT * FROM users WHERE role = ? AND email = ? COLLATE NOCASE', role, identifier);
+  return get('SELECT * FROM users WHERE role = ? AND LOWER(email) = LOWER(?)', role, identifier);
 }
 
 function loginResponse(req, user) {
@@ -149,7 +149,7 @@ router.post('/google', authLimiter, validate({ body: googleSchema }), async (req
     const profile = await verifyGoogleIdToken(req.body.credential, {
       clientId: config.googleClientId,
     });
-    const user = get('SELECT * FROM users WHERE email = ? COLLATE NOCASE', profile.email);
+    const user = get('SELECT * FROM users WHERE LOWER(email) = LOWER(?)', profile.email);
     if (!user || !user.is_active) {
       throw new ApiError(
         403,

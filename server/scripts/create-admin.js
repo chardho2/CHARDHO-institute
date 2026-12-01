@@ -29,7 +29,7 @@ if (password.length < 10) {
   process.exit(1);
 }
 
-const existing = get('SELECT * FROM users WHERE email = ? COLLATE NOCASE', email);
+const existing = get('SELECT * FROM users WHERE LOWER(email) = LOWER(?)', email);
 const timestamp = new Date().toISOString();
 
 if (existing) {

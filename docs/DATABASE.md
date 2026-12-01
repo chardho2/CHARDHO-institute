@@ -1,22 +1,27 @@
 # Database
 
-The institute's data lives in a single **SQLite** database, created and managed
-by the backend itself. There is no separate database server to install, no
-connection string to configure, and no seed script to remember to run: the first
-time the API boots it creates `server/data/chardho.db`, applies the schema and
-seeds the catalog plus demo accounts.
+The institute's data lives in **SQLite by default**, created and managed by the
+backend itself. There is no separate database server to install, no connection
+string to configure, and no seed script to remember to run: the first time the
+API boots it creates `server/data/chardho.db`, applies the schema and seeds the
+catalog plus demo accounts.
+
+Set `DATABASE_URL` and the same API runs on **PostgreSQL 14+** instead. The
+adapter creates the tables on boot, translates the SQLite query dialect, and
+keeps the synchronous `all` / `get` / `run` / `transaction` surface used by every
+route.
 
 | | |
 | --- | --- |
-| Engine | SQLite (`node:sqlite`, built into Node 22) |
-| File | `server/data/chardho.db` (set `DB_PATH` to move it) |
-| Schema | [`server/schema.sql`](../server/schema.sql) — applied idempotently at boot |
-| Mode | WAL journal, `foreign_keys = ON`, synchronous NORMAL |
+| Engine | SQLite (`node:sqlite`) by default; PostgreSQL 14+ when `DATABASE_URL` is set |
+| Location | SQLite: `server/data/chardho.db` (`DB_PATH`); PostgreSQL: the `DATABASE_URL` host/database |
+| Schema | [`server/schema.sql`](../server/schema.sql) — applied idempotently at boot for both engines |
+| Mode | SQLite: WAL journal, `foreign_keys = ON`, synchronous NORMAL. PostgreSQL: standard MVCC, foreign keys on |
 | Tables | 14 |
-| Access | Prepared statements only, through `server/db.js` |
+| Access | Prepared statements only, through the `server/db.js` facade |
 
-The file, its `-wal`/`-shm` companions, and the development JWT secret are
-git-ignored — the database is runtime state, not source code.
+The SQLite file, its `-wal`/`-shm` companions, and the development JWT secret
+are git-ignored — the database is runtime state, not source code.
 
 ---
 
@@ -30,9 +35,9 @@ git-ignored — the database is runtime state, not source code.
 - **Enough for one campus site.** This workload is small (hundreds of rows) and
   read-heavy. SQLite handles it far beyond the institute's scale.
 
-Move to PostgreSQL when you need multiple app instances, point-in-time recovery,
-or analytics replicas. The API surface is unchanged: only `server/db.js` and the
-SQL dialect need work. See [Switching engines](#switching-engines).
+PostgreSQL is the right choice when you need managed backups, point-in-time
+recovery, multiple app instances or analytics replicas. The API surface is
+unchanged. See [Switching engines](#switching-engines).
 
 ---
 
@@ -233,7 +238,7 @@ programs.
 - `student_documents` constrains `doc_type`, `mime_type` and `status`, enforces
   one file per type per enrollment, and cascades when an enrollment is deleted.
   Rejections require `review_notes` at the API layer; only the checksum and
-  metadata are in SQLite — the file itself is on disk.
+  metadata are in the database — the file itself is on disk.
 - `enrollments.course_id` and `certificates.course_id` reference `courses`, so a
   course with history can never be hard-deleted — the API archives it instead.
 - Deleting a user cascades to `sessions`, `otp_codes` and `faculty_notes`; their
@@ -251,8 +256,9 @@ Privacy & Security), so an acceptance can be tied to the exact text the student
 saw. Requests without `acceptTerms: true` / `consent: true` are rejected with
 `422 validation_failed` and are not inserted. The columns are nullable because
 rows created before the policy pages existed are kept for history; the admin
-portal flags those as “consent not recorded”. `server/db.js` calls
-`ensureColumn()` at boot so an existing `chardho.db` is migrated in place.
+portal flags those as “consent not recorded”. The SQLite adapter calls
+`ensureColumn()` at boot; PostgreSQL uses `ALTER TABLE … ADD COLUMN IF NOT
+EXISTS`, so either engine upgrades an existing database in place.
 
 ### Indexes
 
@@ -312,10 +318,18 @@ npm run db:stats
 ```
 
 ```
-Engine        SQLite 3.49.x (node:sqlite)
-File          /srv/chardho/server/data/chardho.db
+# SQLite (default)
+Engine        SQLite 3.x (node:sqlite)
+Database      /srv/chardho/server/data/chardho.db
 Size          168.0 KB
 Mode          development · journal=wal · foreign_keys=on
+Integrity     ok
+
+# PostgreSQL (DATABASE_URL set)
+Engine        PostgreSQL 19.0
+Database      postgresql://db.internal:5432/chardho
+Size          8.8 MB
+Mode          development · postgres · foreign_keys=on
 Integrity     ok
 
 TABLE              ROWS
@@ -327,12 +341,17 @@ enrollments          13
 Or query it directly:
 
 ```bash
+# SQLite
 sqlite3 server/data/chardho.db
 sqlite> .tables
 sqlite> .schema enrollments
 sqlite> SELECT id, student_name, course_title, status FROM enrollments ORDER BY created_at DESC LIMIT 5;
-sqlite> SELECT attendance_date, status, enrollment_id FROM attendance ORDER BY attendance_date DESC LIMIT 10;
 sqlite> .quit
+
+# PostgreSQL
+psql "$DATABASE_URL"
+chardho=# \dt
+chardho=# SELECT id, student_name, course_title, status FROM enrollments ORDER BY created_at DESC LIMIT 5;
 ```
 
 Administrators can also read a read-only inventory over HTTP:
@@ -362,6 +381,17 @@ sqlite3 server/data/chardho.db ".backup '/backups/chardho-$(date +%F).db'"
 
 Or stop the process and copy `chardho.db` (plus `-wal` if present). Restore by
 placing the file at `DB_PATH` and starting the app.
+
+For PostgreSQL use a custom-format dump, which can be restored into a new
+database with `pg_restore`:
+
+```bash
+pg_dump "$DATABASE_URL" --format=custom --file="/backups/chardho-$(date +%F).pgdump"
+pg_restore --clean --if-exists --dbname="$DATABASE_URL" /backups/chardho-2026-11-30.pgdump
+```
+
+Set `sslmode=require` (or `verify-full`) for remote backups, and keep the dump
+encrypted.
 
 Uploaded documents live in `server/data/documents` (or `DOCUMENTS_DIR`). Back
 that directory up together with the database — metadata without files leaves
@@ -426,8 +456,9 @@ FROM certificates WHERE id = 'CHARDHO-FS-2026-8841';
 - `student_documents` holds identity-document metadata and reviewer notes. Keep
   each file and its metadata row together; remove both when the admission file
   is closed. Document downloads are authenticated and never public.
-- Keep the database file and `server/data/documents` readable only by the
-  application user (`0600`) and out of backups that leave the campus unencrypted.
+- Keep a SQLite database file and `server/data/documents` readable only by the
+  application user (`0600`), encrypt PostgreSQL dumps, and keep both out of
+  backups that leave the campus unencrypted.
 
 ---
 
@@ -443,11 +474,44 @@ serializers in sync — they are the only place rows become JSON.
 
 ## Switching engines
 
-1. Replace the driver in `server/db.js` (e.g. `pg` with a pool).
-2. Port `schema.sql`: `TEXT` timestamps → `timestamptz`, `INTEGER` booleans →
-   `boolean`, `INTEGER PRIMARY KEY AUTOINCREMENT` → `generated always as identity`.
-3. Replace `?` placeholders with `$1…$n` and `LIKE` with `ILIKE` where needed.
-4. Keep `server/lib/serialize.js` untouched so the frontend and tests keep working.
+The PostgreSQL path is implemented; there is no second schema file to maintain.
 
-The test suite (`npm test`) is the safety net for that migration: it exercises
-every table through the HTTP API.
+1. Set `DATABASE_URL` (and usually `sslmode=require`):
+   ```bash
+   DATABASE_URL='postgresql://user:password@host:5432/chardho?sslmode=require' npm start
+   ```
+   `server/db.js` selects `server/db/postgres.js`; the worker applies
+   `schema.sql` with these conversions:
+   - `INTEGER PRIMARY KEY AUTOINCREMENT` → identity column
+   - `COLLATE NOCASE` removed; a unique `LOWER(email)` index preserves
+     case-insensitive email uniqueness
+   - the same tables, foreign keys, CHECK constraints and indexes
+2. Copy existing data from the local SQLite file:
+   ```bash
+   DATABASE_URL='postgresql://…' npm run db:migrate-pg
+   DATABASE_URL='postgresql://…' npm run db:migrate-pg -- --force  # replace target
+   ```
+3. The translator in `server/db/postgres-sql.js` converts `?` placeholders to
+   `$1…$n`, `LIKE` to `ILIKE` (SQLite LIKE is case-insensitive for ASCII), and
+   strips `COLLATE NOCASE` outside quoted strings/comments.
+4. Verify with the normal and PostgreSQL suites:
+   ```bash
+   npm test
+   DATABASE_URL='postgresql://…test…' npm run test:pg
+   ```
+   `test:pg` clears the target schema first, so point it at a disposable
+   database.
+
+### Adapter notes
+
+- `server/db/postgres.js` runs a `pg` pool in a worker and blocks the main
+  thread on a `SharedArrayBuffer` for each result. This is deliberate: it keeps
+  the rest of the codebase synchronous and the migration small. The campus
+  workload is small and read-heavy. For very high concurrency, replace the
+  helper surface with async calls rather than increasing the pool.
+- No password is printed: the admin inventory exposes only `host:port/database`.
+- `sslmode=require` encrypts but does not verify a CA (matching libpq). Use
+  `sslmode=verify-full` or `PGSSL_STRICT=1` when your provider supplies a
+  verifiable certificate.
+- Back up PostgreSQL with `pg_dump "$DATABASE_URL" --format=custom`.
+  `server/data/documents` still needs a filesystem backup either way.

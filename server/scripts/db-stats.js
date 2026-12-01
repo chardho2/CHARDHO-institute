@@ -1,30 +1,17 @@
 #!/usr/bin/env node
 /**
- * Inspect the installed database: engine, file, size, tables, row counts,
+ * Inspect the installed database: engine, file/host, size, tables, row counts,
  * indexes and integrity. Read-only.
  *
  * Usage: npm run db:stats
  */
-import { statSync } from 'node:fs';
 import config from '../config.js';
-import { all, get } from '../db.js';
-
-const TABLES = [
-  'users',
-  'sessions',
-  'otp_codes',
-  'courses',
-  'faculty',
-  'announcements',
-  'enrollments',
-  'enquiries',
-  'certificates',
-  'faculty_notes',
-  'guidance_leads',
-  'class_sessions',
-  'attendance',
-  'student_documents',
-];
+import { all, get, closeDatabase } from '../db.js';
+import {
+  DATABASE_TABLES,
+  databaseHealth,
+  databaseInventory,
+} from '../lib/database-inventory.js';
 
 function humanBytes(bytes) {
   if (bytes == null) return 'n/a';
@@ -33,44 +20,45 @@ function humanBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function fileSize(path) {
-  try {
-    return statSync(path).size;
-  } catch {
-    return null;
-  }
-}
-
-const version = get('SELECT sqlite_version() AS version').version;
-const integrity = get('PRAGMA integrity_check').integrity_check;
-const journal = get('PRAGMA journal_mode').journal_mode;
-const foreignKeys = get('PRAGMA foreign_keys').foreign_keys;
+const inventory = databaseInventory();
+const health = databaseHealth();
+const isPostgres = config.dbEngine === 'postgres';
 
 console.log('Chardho Aspire Institute — database');
 console.log('='.repeat(48));
-console.log(`Engine        SQLite ${version} (node:sqlite)`);
-console.log(`File          ${config.dbPath}`);
-console.log(`Size          ${humanBytes(fileSize(config.dbPath))}`);
-console.log(`Mode          ${config.nodeEnv} · journal=${journal} · foreign_keys=${foreignKeys ? 'on' : 'off'}`);
-console.log(`Integrity     ${integrity}`);
+console.log(`Engine        ${isPostgres ? 'PostgreSQL' : 'SQLite'} ${inventory.version}${isPostgres ? '' : ' (node:sqlite)'}`);
+console.log(`Database      ${inventory.path}`);
+console.log(`Size          ${humanBytes(inventory.sizeBytes)}`);
+console.log(
+  `Mode          ${config.nodeEnv} · ${isPostgres ? 'postgres' : `journal=${health.journal}`} · ` +
+    `foreign_keys=${health.foreignKeys ? 'on' : 'off'}`,
+);
+console.log(`Integrity     ${health.integrity}`);
 console.log('');
 
-const nameWidth = Math.max(...TABLES.map((name) => name.length), 5);
+const nameWidth = Math.max(...DATABASE_TABLES.map((name) => name.length), 5);
 const countWidth = 6;
 console.log(`${'TABLE'.padEnd(nameWidth)}  ${'ROWS'.padStart(countWidth)}`);
 console.log(`${'-'.repeat(nameWidth)}  ${'-'.repeat(countWidth)}`);
 let total = 0;
-for (const table of TABLES) {
-  const { count } = get(`SELECT COUNT(*) AS count FROM ${table}`);
+for (const table of DATABASE_TABLES) {
+  const count = inventory.tables[table];
   total += count;
   console.log(`${table.padEnd(nameWidth)}  ${String(count).padStart(countWidth)}`);
 }
 console.log(`${'-'.repeat(nameWidth)}  ${'-'.repeat(countWidth)}`);
 console.log(`${'total'.padEnd(nameWidth)}  ${String(total).padStart(countWidth)}`);
 
-const indexes = all(
-  "SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%' ORDER BY tbl_name, name",
-);
+const indexes = isPostgres
+  ? all(
+      `SELECT indexname AS name, tablename AS tbl_name
+       FROM pg_indexes
+       WHERE schemaname = current_schema()
+       ORDER BY tablename, indexname`,
+    )
+  : all(
+      "SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%' ORDER BY tbl_name, name",
+    );
 console.log('');
 console.log(`Indexes       ${indexes.length} (${indexes.map((index) => index.name).join(', ') || 'none'})`);
 
@@ -87,3 +75,5 @@ const adminCount = get("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'
 if (!adminCount) {
   console.warn('\nWarning: no active admin account. Run: npm run create-admin -- <email> <password>');
 }
+
+closeDatabase();

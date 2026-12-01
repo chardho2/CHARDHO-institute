@@ -97,7 +97,7 @@ function isoDaysAgo(days) {
 }
 
 function ensureStudent(student) {
-  const existing = get('SELECT * FROM users WHERE email = ? COLLATE NOCASE', student.email);
+  const existing = get('SELECT * FROM users WHERE LOWER(email) = LOWER(?)', student.email);
   if (existing) return existing.id;
   const id = randomUUID();
   const timestamp = new Date().toISOString();
@@ -122,11 +122,11 @@ const summary = transaction(() => {
   const studentsByName = new Map();
 
   // The original demo student (from the base seed) participates too.
-  const baseStudent = get('SELECT * FROM users WHERE email = ? COLLATE NOCASE', DEMO_ACCOUNTS.student.email);
+  const baseStudent = get('SELECT * FROM users WHERE LOWER(email) = LOWER(?)', DEMO_ACCOUNTS.student.email);
   if (baseStudent) studentsByName.set(baseStudent.name, { id: baseStudent.id, email: baseStudent.email });
 
   for (const student of STUDENTS) {
-    const before = get('SELECT 1 AS ok FROM users WHERE email = ? COLLATE NOCASE', student.email);
+    const before = get('SELECT 1 AS ok FROM users WHERE LOWER(email) = LOWER(?)', student.email);
     const id = ensureStudent(student);
     if (!before) created.students += 1;
     studentsByName.set(student.name, { id, email: student.email });

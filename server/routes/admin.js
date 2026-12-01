@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
-import { statSync } from 'node:fs';
 import { z } from 'zod';
 import config from '../config.js';
 import { all, get, run } from '../db.js';
@@ -9,6 +8,7 @@ import { validate } from '../middleware/validate.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { credentialId } from '../lib/ids.js';
 import { nextCertificateSerial } from '../lib/certificates.js';
+import { databaseInventory } from '../lib/database-inventory.js';
 import {
   ATTENDANCE_STATUSES,
   attendanceRegister,
@@ -274,46 +274,9 @@ router.get('/summary', (_req, res) => {
 });
 
 // ----------------------------------------------------------------- Database
-const DATABASE_TABLES = [
-  'users',
-  'sessions',
-  'otp_codes',
-  'courses',
-  'faculty',
-  'announcements',
-  'enrollments',
-  'enquiries',
-  'certificates',
-  'faculty_notes',
-  'guidance_leads',
-  'student_documents',
-  'class_sessions',
-  'attendance',
-];
-
 /** Read-only inventory of the installed database (admin only). */
 router.get('/database', (_req, res) => {
-  const tables = {};
-  for (const table of DATABASE_TABLES) {
-    tables[table] = get(`SELECT COUNT(*) AS count FROM ${table}`).count;
-  }
-  let sizeBytes = null;
-  if (config.dbPath !== ':memory:') {
-    try {
-      sizeBytes = statSync(config.dbPath).size;
-    } catch {
-      sizeBytes = null;
-    }
-  }
-  res.json({
-    data: {
-      engine: 'sqlite',
-      version: get('SELECT sqlite_version() AS version').version,
-      path: config.dbPath,
-      sizeBytes,
-      tables,
-    },
-  });
+  res.json({ data: databaseInventory() });
 });
 
 // ---------------------------------------------------------- Guidance leads
@@ -802,7 +765,7 @@ router.post('/certificates', validate({ body: issueCertificateSchema }), (req, r
   let ownerId = null;
   if (studentEmail) {
     const student = get(
-      "SELECT id FROM users WHERE email = ? COLLATE NOCASE AND role = 'student'",
+      "SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND role = 'student'",
       studentEmail,
     );
     if (student) ownerId = student.id;
