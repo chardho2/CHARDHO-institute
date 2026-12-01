@@ -6,6 +6,11 @@ import { validate } from '../middleware/validate.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { nextCertificateSerial } from '../lib/certificates.js';
 import {
+  attendanceByCourse,
+  attendanceSummary,
+  recordsForStudent,
+} from '../lib/attendance.js';
+import {
   serializeCertificate,
   serializeClassSession,
   serializeEnrollment,
@@ -68,6 +73,7 @@ router.get('/dashboard', (req, res) => {
   const certificates = myCertificates(req.user.id);
   const notes = notesForStudent(req.user.id);
   const timetable = timetableForStudent(req.user.id);
+  const attendance = recordsForStudent(req.user.id);
   res.json({
     data: {
       user: serializeUser(req.user),
@@ -78,6 +84,21 @@ router.get('/dashboard', (req, res) => {
         courseTitle: note.course_title ?? null,
       })),
       timetable: timetable.map(serializeClassSession),
+      attendance: {
+        summary: attendanceSummary(attendance),
+        byCourse: attendanceByCourse(attendance),
+      },
+    },
+  });
+});
+
+router.get('/attendance', (req, res) => {
+  const records = recordsForStudent(req.user.id);
+  res.json({
+    data: {
+      summary: attendanceSummary(records),
+      byCourse: attendanceByCourse(records),
+      records,
     },
   });
 });

@@ -770,6 +770,8 @@ test('student dashboard exposes enrollments, certificates and notes', async () =
   assert.ok(res.body.data.notes.length >= 1);
   assert.ok(res.body.data.timetable.length >= 4, 'dashboard includes the weekly timetable');
   assert.equal(res.body.data.user.name, 'Karthik Reddy');
+  assert.ok(res.body.data.attendance.summary.total >= 1, 'dashboard includes attendance totals');
+  assert.ok(res.body.data.attendance.byCourse.length >= 1);
 
   const timetable = await api('/api/student/timetable', { token: state.studentToken });
   assert.equal(timetable.status, 200);
@@ -806,6 +808,25 @@ test('students cannot reach admin or faculty endpoints', async () => {
   assert.equal(admin.status, 403);
   const faculty = await api('/api/faculty/notes', { token: state.studentToken });
   assert.equal(faculty.status, 403);
+  const attendance = await api('/api/faculty/attendance', { token: state.studentToken });
+  assert.equal(attendance.status, 403);
+});
+
+test('students can read only their own attendance history', async () => {
+  const res = await api('/api/student/attendance', { token: state.studentToken });
+  assert.equal(res.status, 200);
+  const { summary, byCourse, records } = res.body.data;
+  assert.ok(summary.total >= 1);
+  assert.equal(summary.total, summary.present + summary.absent + summary.late + summary.excused);
+  assert.ok(summary.percentage >= 0 && summary.percentage <= 100);
+  assert.ok(byCourse.some((course) => course.courseId === 'fs-web'));
+  assert.ok(records.length >= 1);
+  assert.ok(records.every((record) => record.studentName === 'Karthik Reddy'));
+  assert.ok(records.every((record) => ['present', 'absent', 'late', 'excused'].includes(record.status)));
+
+  state.attendanceDate = records[0].attendanceDate;
+  state.attendanceClassSessionId = records[0].classSessionId;
+  state.attendanceEnrollmentId = records[0].enrollmentId;
 });
 
 // ----------------------------------------------------------------- Faculty
@@ -857,6 +878,100 @@ test('faculty note validation and ownership are enforced', async () => {
   assert.equal(missing.status, 404);
 });
 
+test('faculty can mark and correct attendance for their own class', async () => {
+  const date = state.attendanceDate;
+  const register = await api(`/api/faculty/attendance?date=${date}`, {
+    token: state.facultyToken,
+  });
+  assert.equal(register.status, 200);
+  assert.equal(register.body.data.date, date);
+  assert.ok(register.body.data.sessions.length >= 1);
+
+  const session = register.body.data.sessions.find(
+    (entry) => entry.id === state.attendanceClassSessionId,
+  );
+  assert.ok(session, 'mentor sees the class they teach');
+  assert.ok(session.roster.length >= 1);
+  assert.ok(session.roster.every((entry) => entry.status !== undefined));
+
+  const saved = await api('/api/faculty/attendance', {
+    method: 'POST',
+    token: state.facultyToken,
+    body: {
+      classSessionId: session.id,
+      date,
+      records: session.roster.map((entry) => ({ enrollmentId: entry.enrollmentId, status: 'late' })),
+    },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.data.summary.late, session.roster.length);
+
+  const reread = await api(`/api/faculty/attendance?date=${date}`, {
+    token: state.facultyToken,
+  });
+  const updated = reread.body.data.sessions.find((entry) => entry.id === session.id);
+  assert.ok(updated.roster.every((entry) => entry.status === 'late'));
+
+  const studentView = await api('/api/student/attendance', { token: state.studentToken });
+  assert.ok(
+    studentView.body.data.records.some((record) => record.classSessionId === session.id && record.status === 'late'),
+    'the student sees the corrected mark',
+  );
+
+  const previous = new Date(`${date}T00:00:00Z`);
+  previous.setUTCDate(previous.getUTCDate() - 1);
+  const wrongDay = previous.toISOString().slice(0, 10);
+  const mismatch = await api('/api/faculty/attendance', {
+    method: 'POST',
+    token: state.facultyToken,
+    body: {
+      classSessionId: session.id,
+      date: wrongDay,
+      records: [{ enrollmentId: session.roster[0].enrollmentId, status: 'present' }],
+    },
+  });
+  assert.equal(mismatch.status, 422);
+
+  const future = new Date(`${date}T00:00:00Z`);
+  future.setUTCDate(future.getUTCDate() + 7);
+  const futureRes = await api('/api/faculty/attendance', {
+    method: 'POST',
+    token: state.facultyToken,
+    body: {
+      classSessionId: session.id,
+      date: future.toISOString().slice(0, 10),
+      records: [{ enrollmentId: session.roster[0].enrollmentId, status: 'present' }],
+    },
+  });
+  assert.equal(futureRes.status, 422);
+  assert.match(futureRes.body.error.message, /future/i);
+
+  const outsider = await api('/api/faculty/attendance', {
+    method: 'POST',
+    token: state.studentToken,
+    body: {
+      classSessionId: session.id,
+      date,
+      records: [{ enrollmentId: session.roster[0].enrollmentId, status: 'present' }],
+    },
+  });
+  assert.equal(outsider.status, 403);
+
+  const badEnrollment = await api('/api/faculty/attendance', {
+    method: 'POST',
+    token: state.facultyToken,
+    body: {
+      classSessionId: session.id,
+      date,
+      records: [{ enrollmentId: 'not-an-enrollment', status: 'present' }],
+    },
+  });
+  assert.equal(badEnrollment.status, 400);
+
+  state.attendanceRoster = session.roster.map((entry) => entry.enrollmentId);
+  state.attendanceSessionId = session.id;
+});
+
 // ------------------------------------------------------------------- Admin
 test('admin login requires the correct campus PIN', async () => {
   const wrongPin = await api('/api/auth/login', {
@@ -892,6 +1007,8 @@ test('admin summary reports live institute metrics', async () => {
   assert.equal(typeof summary.pendingDocuments, 'number');
   assert.equal(typeof summary.verifiedDocuments, 'number');
   assert.equal(summary.weeklyClasses, 52);
+  assert.ok(summary.attendanceRecords >= 1);
+  assert.ok(summary.attendanceRate >= 0 && summary.attendanceRate <= 100);
 });
 
 test('admin can inspect the database inventory', async () => {
@@ -906,6 +1023,39 @@ test('admin can inspect the database inventory', async () => {
 
   const forbidden = await api('/api/admin/database', { token: state.studentToken });
   assert.equal(forbidden.status, 403);
+});
+
+test('admin can view and correct campus attendance', async () => {
+  const date = state.attendanceDate;
+  const register = await api(`/api/admin/attendance?date=${date}&courseId=fs-web`, {
+    token: state.adminToken,
+  });
+  assert.equal(register.status, 200);
+  assert.ok(register.body.data.sessions.length >= 1);
+  const session = register.body.data.sessions.find((entry) => entry.id === state.attendanceSessionId);
+  assert.ok(session);
+  assert.ok(session.roster.length >= 1);
+
+  const summary = await api('/api/admin/attendance/summary', { token: state.adminToken });
+  assert.equal(summary.status, 200);
+  assert.ok(summary.body.data.overall.total >= 1);
+  assert.ok(summary.body.data.courses.some((course) => course.courseId === 'fs-web'));
+  assert.ok(Array.isArray(summary.body.data.lowAttendance));
+
+  const corrected = await api('/api/admin/attendance', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      classSessionId: session.id,
+      date,
+      records: state.attendanceRoster.map((enrollmentId) => ({ enrollmentId, status: 'present' })),
+    },
+  });
+  assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+  assert.equal(corrected.body.data.summary.present, state.attendanceRoster.length);
+
+  const database = await api('/api/admin/database', { token: state.adminToken });
+  assert.ok(database.body.data.tables.attendance >= 1);
 });
 
 test('admin can add, publish, edit and delete weekly class slots', async () => {

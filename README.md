@@ -3,8 +3,8 @@
 The Hindupur campus platform: a **React 19 + Vite** frontend (premium light/dark
 design, installable PWA) on top of a real **Express + SQLite** backend that
 persists the catalog, faculty, enrollments, serial-numbered certificates with
-verification QR codes, enquiries, notes, the weekly class timetable and the
-three role portals. The **entire website is private**: every route opens through
+verification QR codes, enquiries, notes, the weekly class timetable, class
+attendance and the three role portals. The **entire website is private**: every route opens through
 a campus login gate, and the API refuses site data without a valid session. Applicants can upload
 qualification and ID documents into a private review queue that admissions staff
 verify or reject.
@@ -15,7 +15,7 @@ verify or reject.
   by the API, with lead capture for the admissions team
 - **Runtime:** Node.js 22.5+ (uses the built-in `node:sqlite`)
 - **Backend:** Express 4, Zod validation on every write
-- **Database:** SQLite (single file, WAL mode, 13 tables)
+- **Database:** SQLite (single file, WAL mode, 14 tables)
 - **Auth:** bcrypt password hashes + JWT access tokens with revocable sessions,
   Google Identity Services sign-in, HMAC-hashed OTPs for students/faculty/admin,
   campus PIN for administrators
@@ -42,7 +42,8 @@ npm start                     # builds the React app, then serves it + /api on :
 
 The first boot creates `server/data/chardho.db` and seeds the 13 courses, 9
 faculty profiles, 3 announcements, 52 weekly class slots (morning + evening per
-program), demo enrollments, certificates and accounts.
+program), demo enrollments, certificates, accounts and 24 recent attendance
+marks.
 
 ### Demo accounts (development / demo mode only)
 
@@ -78,9 +79,9 @@ These accounts are **not created when `NODE_ENV=production`** unless
 | `/fee-policy` | Fee & Refund Policy (two fee tracks, instalments, refund tiers, scholarships) |
 | `/privacy` | Privacy & Security notice (data collected, controls, retention, rights) |
 | `/portals` | Portal chooser |
-| `/portal/student` | Student dashboard: weekly timetable, notes and certificates (role-protected) |
-| `/portal/faculty` | Teaching timetable, publish notes, batch students, profile (role-protected) |
-| `/portal/admin` | KPIs, enrollments, **document review**, class timetable, catalog, certificates, enquiries, database (password + PIN session) |
+| `/portal/student` | Student dashboard: timetable, attendance percentage/history, notes and certificates (role-protected) |
+| `/portal/faculty` | Teaching timetable, **mark class attendance**, publish notes, batch students, profile (role-protected) |
+| `/portal/admin` | KPIs, enrollments, **document review**, class timetable, **campus attendance**, catalog, certificates, enquiries, database (password + PIN session) |
 
 Every route above is behind **`AccessGate`**: visitors first see a full-screen
 campus login (`student`, `faculty` or `admin`), and only the portal matching
@@ -100,7 +101,7 @@ web/                        React frontend (Vite root)
     main.jsx                Providers + BrowserRouter + mount
     App.jsx                 Route table
     index.css               Tailwind v4 theme tokens, dark variant, components
-    components/             Header, Footer, Layout, AccessGate, UI kit, cards, modals, timetable, assistant
+    components/             Header, Footer, Layout, AccessGate, UI kit, cards, modals, timetable, attendance register, assistant
     context/                Theme, Toast and Auth providers
     lib/                    API client, hooks, formatters, timetable helpers, PDF generators
     pages/                  Login, Home, Courses, Detail, Guidance, Faculty, Verify, Documents, Contact, Legal…
@@ -275,10 +276,10 @@ without a bearer token.
 ## Database
 
 A real SQLite database ships with the backend — no separate server to install.
-It is created on first boot at `server/data/chardho.db`, with 13 tables covering
+It is created on first boot at `server/data/chardho.db`, with 14 tables covering
 accounts, sessions, OTPs, the catalog, faculty, enrollments, enquiries,
-certificates, study notes, guidance leads, admission document metadata and the
-weekly class timetable.
+certificates, study notes, guidance leads, admission document metadata, the
+weekly class timetable and class attendance.
 Enrollment, enquiry and guidance
 rows also carry the consent timestamp and accepted `policy_version`. The file is git-ignored runtime state; the schema
 lives in [`server/schema.sql`](server/schema.sql) and full documentation, an ERD
@@ -500,11 +501,12 @@ password + PIN.
 
 | Method | Path | Description |
 | ------ | ---- | ----------- |
-| `GET` | `/api/student/dashboard` | User, enrollments, timetable, certificates, notes |
+| `GET` | `/api/student/dashboard` | User, enrollments, timetable, attendance summary, certificates, notes |
 | `GET` | `/api/student/enrollments` | Own enrollments |
 | `GET` | `/api/student/certificates` | Own credentials |
 | `GET` | `/api/student/notes` | Notes for enrolled programs |
 | `GET` | `/api/student/timetable` | Published classes for the student's enrolled programs |
+| `GET` | `/api/student/attendance` | Own attendance summary, per-course percentage and roll-call history |
 | `POST` | `/api/student/certificates` | `{ courseId }` — issue own credential |
 
 The certificate name is taken from the account, not the request, and the
@@ -521,6 +523,14 @@ student must be enrolled in the course.
 | `DELETE` | `/api/faculty/notes/:id` | Delete own note |
 | `GET` | `/api/faculty/students` | Students in the mentor's courses |
 | `GET` | `/api/faculty/timetable` | Published classes for the mentor's courses |
+| `GET` | `/api/faculty/attendance?date=YYYY-MM-DD` | Register: own classes on that weekday + active programme roster |
+| `POST` | `/api/faculty/attendance` | `{ classSessionId, date, records: [{ enrollmentId, status, notes? }] }` |
+
+Attendance statuses are `present`, `late`, `absent` and `excused`. Late counts as
+attended; excused absence remains in the denominator. Dates are campus calendar
+dates in IST, cannot be in the future, and must match the class slot's weekday.
+The roster contains every active enrollment in that programme. Saves are
+idempotent, so marking the same class and date again corrects the previous row.
 
 ### Admin (`role: admin`)
 
@@ -539,6 +549,9 @@ student must be enrolled in the course.
 | `POST` | `/api/admin/timetable` | `{ courseId, batch, dayOfWeek, startTime, endTime, room, title, isPublished? }` |
 | `PATCH` | `/api/admin/timetable/:id` | Partial edit; end must stay after start |
 | `DELETE` | `/api/admin/timetable/:id` | Remove a class slot |
+| `GET` | `/api/admin/attendance?date=&courseId=` | Campus register with roster and saved marks |
+| `GET` | `/api/admin/attendance/summary?courseId=` | Overall, per-course and per-student percentages |
+| `POST` | `/api/admin/attendance` | Save or correct any class roll call |
 | `GET` | `/api/admin/enquiries` | Contact requests |
 | `PATCH` | `/api/admin/enquiries/:id` | `{ status }` (`new/contacted/closed`) |
 | `GET` | `/api/admin/courses` | All courses (including archived) |
@@ -559,9 +572,10 @@ student must be enrolled in the course.
 `users` → `sessions`, `otp_codes`, `enrollments`, `certificates`, `faculty_notes`.
 Catalog content lives in `courses`, `faculty`, `announcements`; enquiries in
 `enquiries`; structured fit-check answers and recommendations in
-`guidance_leads`; weekly recurring classes in `class_sessions`; admission file
-metadata, checksums and review decisions in `student_documents` (one row per
-enrollment + document type). Money is stored as
+`guidance_leads`; weekly recurring classes in `class_sessions`; daily roll calls
+in `attendance` (one row per class slot + enrollment + date, with an idempotent
+upsert for corrections); admission file metadata, checksums and review decisions
+in `student_documents` (one row per enrollment + document type). Money is stored as
 whole rupees (`amount_inr`); timestamps are ISO-8601 UTC strings. Courses are archived (`is_published = 0`) instead of being
 deleted so enrollment history stays intact.
 
@@ -606,6 +620,11 @@ default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
 - OTPs are HMAC-hashed, expire in 10 minutes and allow 5 attempts. Admin OTP
   verification also requires the campus PIN. Codes are returned only in demo
   mode; production needs an SMS/email delivery gateway.
+- Attendance is scoped by role: students can read only their own marks; faculty
+  can mark only classes whose course lists them as instructor; admins can review
+  and correct the whole campus. Future dates, weekday mismatches and students
+  outside the programme are rejected. Saves are an audit-stamped upsert, never a
+  duplicate row.
 - All writes are validated with Zod and use prepared SQL statements.
 - The whole site is gated: `server/app.js` runs `authenticate` across `/api`
   after the auth and document routers, so catalog, guidance, verification and
@@ -675,15 +694,17 @@ npm test        # runs a Vite build first, then the suites
 - `tests/api.test.js` — health, catalog/filters, database inventory, enrollment
   fee integrity, validation, contact, certificate verification/revocation,
   password + OTP login for all roles, Google token validation, logout revocation,
-  student/faculty/admin RBAC, course
+  student/faculty/admin RBAC, attendance roll-call permissions and corrections,
+  course
   CRUD, announcements, admin metrics, error envelopes, and the React build being
   served with SPA fallback (including immutable asset caching), plus document
   upload signature checks, token scoping, rejection reasons and admin review.
 - `tests/frontend.test.js` — verifies the React toolchain and design tokens,
   every route, the API client's token handling, page→endpoint wiring, legal
   policy pages, consent enforcement, security headers, accessibility
-  affordances, PWA icons/manifest, the site-wide guidance assistant, document
-  upload/review wiring and the removal of the legacy static implementation.
+  affordances, PWA icons/manifest, the site-wide guidance assistant, attendance
+  register wiring, document upload/review wiring and the removal of the legacy
+  static implementation.
 
 Tests use an in-memory database and a throwaway JWT secret; they never touch
 `server/data/chardho.db`.

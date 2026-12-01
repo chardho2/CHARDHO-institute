@@ -351,6 +351,65 @@ test('Google and OTP sign-in are available for campus accounts', () => {
   assert.match(env, /GOOGLE_CLIENT_ID/);
 });
 
+test('attendance is wired through student, faculty and admin portals', () => {
+  const register = read('web/src/components/AttendanceRegister.jsx');
+  const student = pages.Student;
+  const faculty = pages.FacultyPortal;
+  const admin = pages.Admin;
+  const attendanceLib = read('server/lib/attendance.js');
+  const facultyRoutes = read('server/routes/faculty.js');
+  const studentRoutes = read('server/routes/student.js');
+  const adminRoutes = read('server/routes/admin.js');
+  const schema = read('server/schema.sql');
+  const seed = read('server/seed.js');
+
+  assert.match(student, /useApi\('\/api\/student\/attendance'\)/);
+  assert.match(student, /tab === 'attendance'/);
+  assert.match(student, /Overall attendance/);
+  assert.match(student, /75% requirement/);
+  assert.match(student, /Recent roll calls/);
+  assert.match(student, /attendanceSummary\.percentage/);
+
+  assert.match(faculty, /<AttendanceRegister/);
+  assert.match(faculty, /basePath="\/api\/faculty"/);
+  assert.match(faculty, /id: 'attendance'/);
+  assert.match(admin, /basePath="\/api\/admin"/);
+  assert.match(admin, /showCourseFilter/);
+  assert.match(admin, /attendanceRecords/);
+  assert.match(admin, /attendanceRate/);
+
+  assert.match(register, /campusToday/);
+  assert.match(register, /Asia\/Kolkata/);
+  assert.match(register, /max=\{today\}/);
+  assert.match(register, /All present/);
+  assert.match(register, /All absent/);
+  assert.match(register, /Save roll call/);
+  assert.match(register, /aria-pressed=\{active\}/);
+  assert.match(register, /statusFor\(session, entry\)/);
+  assert.match(register, /api\.post\(`\$\{basePath\}\/attendance`/);
+
+  assert.match(attendanceLib, /present.*absent.*late.*excused/s);
+  assert.match(attendanceLib, /ON CONFLICT \(class_session_id, enrollment_id, attendance_date\)/);
+  assert.match(attendanceLib, /Attendance cannot be marked for a future date/);
+  assert.match(attendanceLib, /You can only mark attendance for classes you teach/);
+  assert.match(attendanceLib, /attended \/ row\.total/);
+  assert.match(attendanceLib, /lowAttendance/);
+
+  assert.match(facultyRoutes, /router\.get\('\/attendance'/);
+  assert.match(facultyRoutes, /router\.post\('\/attendance'/);
+  assert.match(facultyRoutes, /instructor: req\.user\.name/);
+  assert.match(studentRoutes, /router\.get\('\/attendance'/);
+  assert.match(studentRoutes, /recordsForStudent\(req\.user\.id\)/);
+  assert.match(adminRoutes, /router\.get\('\/attendance'/);
+  assert.match(adminRoutes, /router\.get\('\/attendance\/summary'/);
+  assert.match(adminRoutes, /router\.post\('\/attendance'/);
+
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS attendance/);
+  assert.match(schema, /UNIQUE \(class_session_id, enrollment_id, attendance_date\)/);
+  assert.match(seed, /function seedAttendance\(\)/);
+  assert.match(seed, /seedAttendance\(\)/);
+});
+
 test('accessibility and touch ergonomics are built in', () => {
   const layout = read('web/src/components/Layout.jsx');
   const ui = read('web/src/components/ui.jsx');

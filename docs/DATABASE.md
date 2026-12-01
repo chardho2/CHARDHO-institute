@@ -12,7 +12,7 @@ seeds the catalog plus demo accounts.
 | File | `server/data/chardho.db` (set `DB_PATH` to move it) |
 | Schema | [`server/schema.sql`](../server/schema.sql) — applied idempotently at boot |
 | Mode | WAL journal, `foreign_keys = ON`, synchronous NORMAL |
-| Tables | 13 |
+| Tables | 14 |
 | Access | Prepared statements only, through `server/db.js` |
 
 The file, its `-wal`/`-shm` companions, and the development JWT secret are
@@ -147,6 +147,15 @@ erDiagram
     TEXT title
     INTEGER is_published
   }
+  attendance {
+    TEXT id PK "ATT-..."
+    TEXT class_session_id FK
+    TEXT enrollment_id FK
+    TEXT attendance_date "YYYY-MM-DD (IST)"
+    TEXT status "present | absent | late | excused"
+    TEXT marked_by FK "nullable"
+    TEXT marked_at
+  }
   student_documents {
     TEXT id PK "DOC-..."
     TEXT enrollment_id FK
@@ -174,6 +183,9 @@ erDiagram
   courses ||--o{ faculty_notes : "covers"
   courses ||--o{ guidance_leads : "recommended"
   courses ||--o{ class_sessions : "scheduled"
+  class_sessions ||--o{ attendance : "roll call"
+  enrollments ||--o{ attendance : "attends"
+  users ||--o{ attendance : "marks"
   enrollments ||--o{ student_documents : "supports"
   users ||--o{ student_documents : "reviews"
 ```
@@ -202,6 +214,7 @@ programs.
 | `faculty_notes` | Study material | Visible to students enrolled in `course_id` (or all, when null) |
 | `guidance_leads` | Fit-check completions | Stores the five quiz answers, the recommended course and a match score; triaged `new → contacted → closed` by the admin; `consent_at` + `policy_version` gate the callback request |
 | `class_sessions` | Weekly class timetable | One row per programme + batch + weekday + start time; `day_of_week` is ISO (Monday = 1); times are 24-hour `HH:MM`; drafts are hidden by `is_published = 0` |
+| `attendance` | Class roll calls | One row per `class_session_id` + `enrollment_id` + `attendance_date` (`UNIQUE`), so a correction is an upsert; `present/late/absent/excused`; keeps `marked_by`/`marked_at` |
 | `student_documents` | Admission file metadata | One row per enrollment + document type (`UNIQUE`), SHA-256 checksum, reviewer decision/note; bytes stay on disk under `DOCUMENTS_DIR` |
 
 ### Constraints worth knowing
@@ -213,6 +226,10 @@ programs.
   `end_time > start_time`. A unique index on
   `(course_id, batch, day_of_week, start_time)` prevents accidental duplicate
   slots; deleting a course cascades to its timetable.
+- `attendance` constrains `status` to `present|absent|late|excused` and enforces
+  one row per class slot, enrollment and date. It cascades with both the class
+  slot and enrollment. Future dates are rejected at the API layer; dates are
+  campus calendar dates in IST.
 - `student_documents` constrains `doc_type`, `mime_type` and `status`, enforces
   one file per type per enrollment, and cascades when an enrollment is deleted.
   Rejections require `review_notes` at the API layer; only the checksum and
@@ -246,12 +263,17 @@ Beyond the primary keys and uniques: `courses(category, is_published)`,
 `faculty_notes(faculty_user_id, created_at DESC)`, `guidance_leads(status, created_at)`,
 `class_sessions(course_id, batch, day_of_week, start_time)` (unique),
 `class_sessions(course_id, is_published, day_of_week, start_time)`,
+`attendance(class_session_id, enrollment_id, attendance_date)` (unique),
+`attendance(enrollment_id, attendance_date DESC)`,
+`attendance(class_session_id, attendance_date DESC)`,
 `student_documents(enrollment_id, doc_type)` (unique) and
 `student_documents(status, uploaded_at DESC)`.
 
 ### Conventions
 
 - Timestamps are ISO-8601 UTC strings (`2026-11-30T09:45:55.475Z`), sortable as text.
+- `attendance.attendance_date` is a campus calendar date (`YYYY-MM-DD`, IST), not a
+  UTC timestamp, because a roll call belongs to a local teaching day.
 - Display dates (`issued_on`) are stored as the human string shown on the certificate.
 - Public reference IDs are readable: `CHARDHO-ENR-XXXXXXXX`, `CHARDHO-ENQ-XXXXXXXX`,
   `CHARDHO-GUI-XXXXXXXX` for guidance leads, `CHARDHO-<PREFIX>-<4 digits>` for credentials.
@@ -266,7 +288,7 @@ Beyond the primary keys and uniques: `courses(category, is_published)`,
 
 | Command | What it does |
 | --- | --- |
-| `npm start` | Creates the schema and, **only on an empty database**, seeds 13 courses, 9 mentors, 3 announcements, 52 weekly class slots, demo accounts, 3 enrollments, 2 certificates and 3 sample guidance leads |
+| `npm start` | Creates the schema and, **only on an empty database**, seeds 13 courses, 9 mentors, 3 announcements, 52 weekly class slots, demo accounts, 3 enrollments, 2 certificates, 3 sample guidance leads and 24 recent attendance marks |
 | `npm run seed:demo` | Adds a realistic cohort: 5 more students, 10 enrollments across categories, 3 certificates, 3 enquiries, 2 faculty notes. Idempotent. Demo mode only |
 | `npm run db:reset` | Drops the file and re-seeds from scratch (refuses in production) |
 
@@ -276,7 +298,10 @@ demo records are created at all.
 
 On an existing demo database the seeder fills `class_sessions` once when the
 table is empty (four slots per program: Monday/Wednesday morning and
-Tuesday/Thursday evening), then leaves admin edits alone on later boots.
+Tuesday/Thursday evening), then leaves admin edits alone on later boots. It also
+seeds `attendance` once when that table is empty, using the last two matching
+weekdays for each enrolled programme, so the faculty register and student
+attendance tab have data immediately.
 
 ---
 
@@ -306,6 +331,7 @@ sqlite3 server/data/chardho.db
 sqlite> .tables
 sqlite> .schema enrollments
 sqlite> SELECT id, student_name, course_title, status FROM enrollments ORDER BY created_at DESC LIMIT 5;
+sqlite> SELECT attendance_date, status, enrollment_id FROM attendance ORDER BY attendance_date DESC LIMIT 10;
 sqlite> .quit
 ```
 

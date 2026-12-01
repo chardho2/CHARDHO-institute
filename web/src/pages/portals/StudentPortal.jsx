@@ -3,7 +3,10 @@ import { Link } from 'react-router-dom';
 import {
   Award,
   BookOpen,
+  CalendarCheck2,
   CalendarDays,
+  CheckCircle2,
+  Clock3,
   Copy,
   Download,
   FileText,
@@ -11,11 +14,13 @@ import {
   PlusCircle,
   ShieldCheck,
   Sparkles,
+  XCircle,
 } from 'lucide-react';
 import { api, API_BASE } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { downloadCertificate } from '../../lib/pdf';
-import { formatDate, money } from '../../lib/format';
+import { formatCampusDate, formatDate, money } from '../../lib/format';
+import { formatTime } from '../../lib/timetable';
 import { useAuth } from '../../context/AuthProvider';
 import { useToast } from '../../context/ToastProvider';
 import PortalLogin from '../../components/PortalLogin';
@@ -31,7 +36,13 @@ function StudentDashboard({ user }) {
   const [issueCourse, setIssueCourse] = useState('');
   const [downloading, setDownloading] = useState(null);
   const dashboard = useApi('/api/student/dashboard');
+  const attendance = useApi('/api/student/attendance');
   const data = dashboard.data;
+  const attendanceData = attendance.data;
+  const attendanceSummary = attendanceData?.summary || null;
+  const attendancePercentage = attendanceSummary?.percentage ?? null;
+  const attendanceTone =
+    attendancePercentage == null ? 'slate' : attendancePercentage >= 75 ? 'success' : 'danger';
 
   const certificates = data?.certificates || [];
   const enrollments = data?.enrollments || [];
@@ -85,6 +96,7 @@ function StudentDashboard({ user }) {
     { id: 'overview', label: 'Overview' },
     { id: 'courses', label: 'My courses', count: enrollments.length },
     { id: 'timetable', label: 'Timetable', count: timetable.length },
+    { id: 'attendance', label: 'Attendance', count: attendanceData?.records?.length || 0 },
     { id: 'notes', label: 'Faculty notes', count: notes.length },
     { id: 'certificates', label: 'Certificates', count: certificates.length },
   ];
@@ -119,8 +131,13 @@ function StudentDashboard({ user }) {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Enrolled programs" value={enrollments.length} hint="Across all batches" icon={BookOpen} />
             <Stat label="Weekly classes" value={timetable.length} hint="Across your programmes" icon={CalendarDays} />
+            <Stat
+              label="Attendance"
+              value={attendanceSummary?.percentage == null ? '—' : `${attendanceSummary.percentage}%`}
+              hint={attendanceSummary ? `${attendanceSummary.total} classes recorded` : 'No roll calls yet'}
+              icon={CalendarCheck2}
+            />
             <Stat label="Certificates" value={certificates.length} hint="Publicly verifiable" icon={Award} />
-            <Stat label="Faculty notes" value={notes.length} hint="Published to your batch" icon={FileText} />
           </div>
 
           <section className="card flex flex-col gap-3 border-brand-500/20 bg-brand-500/[0.04] p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -284,6 +301,140 @@ function StudentDashboard({ user }) {
             />
           ) : (
             <TimetableWeek sessions={timetable} showStatus />
+          )}
+        </div>
+      )}
+
+      {tab === 'attendance' && (
+        <div className="space-y-5">
+          {attendance.error && (
+            <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-700 dark:text-rose-300">
+              {attendance.error.message}
+            </p>
+          )}
+
+          {attendance.loading && (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <div key={index} className="skeleton h-28" />
+              ))}
+            </div>
+          )}
+
+          {!attendance.loading && attendanceData && (
+            <>
+              <section className="card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-4">
+                  <div className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-white/10">
+                    <div
+                      className="absolute inset-0 rounded-full"
+                      style={{
+                        background: `conic-gradient(${attendancePercentage == null || attendancePercentage >= 75 ? '#059669' : '#e11d48'} ${attendancePercentage || 0}%, transparent 0)`,
+                      }}
+                      aria-hidden="true"
+                    />
+                    <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-white text-lg font-black text-slate-900 dark:bg-ink-900 dark:text-white">
+                      {attendanceSummary?.percentage == null ? '—' : `${attendanceSummary.percentage}%`}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-brand-700 dark:text-accent-400">
+                      Overall attendance
+                    </p>
+                    <h2 className="mt-0.5 font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                      {attendanceSummary?.percentage == null
+                        ? 'No classes marked yet'
+                        : attendanceSummary.percentage >= 75
+                          ? 'You are above the 75% requirement'
+                          : 'Below the 75% campus requirement'}
+                    </h2>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      Late arrival counts as attended; excused absence remains in the record.
+                    </p>
+                  </div>
+                </div>
+                <Badge tone={attendanceTone}>
+                  {attendanceSummary?.total || 0} classes recorded
+                </Badge>
+              </section>
+
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <Stat label="Present" value={attendanceSummary?.present || 0} hint="Full class attended" icon={CheckCircle2} />
+                <Stat label="Late" value={attendanceSummary?.late || 0} hint="Counted as attended" icon={Clock3} />
+                <Stat label="Absent" value={attendanceSummary?.absent || 0} hint="Missed class" icon={XCircle} />
+                <Stat label="Excused" value={attendanceSummary?.excused || 0} hint="Approved absence" icon={CalendarCheck2} />
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                {(attendanceData.byCourse || []).map((course) => (
+                  <article key={course.courseId} className="card space-y-3 p-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                          {course.courseTitle}
+                        </h3>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {course.present} present · {course.late} late · {course.absent} absent
+                        </p>
+                      </div>
+                      <Badge tone={course.percentage >= 75 ? 'success' : 'danger'}>
+                        {course.percentage == null ? '—' : `${course.percentage}%`}
+                      </Badge>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                      <div
+                        className={`h-full rounded-full ${course.percentage >= 75 ? 'bg-emerald-500' : 'bg-rose-500'}`}
+                        style={{ width: `${course.percentage || 0}%` }}
+                      />
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              {(attendanceData.records || []).length === 0 ? (
+                <EmptyState
+                  icon={CalendarCheck2}
+                  title="No attendance records yet"
+                  description="Your mentors mark each class. Once a roll call is saved, your percentage and history appear here."
+                />
+              ) : (
+                <section className="card overflow-hidden">
+                  <div className="border-b border-slate-100 px-5 py-4 dark:border-white/10">
+                    <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                      Recent roll calls
+                    </h2>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Your own record only. Contact the campus office to dispute a mark.
+                    </p>
+                  </div>
+                  <ul className="divide-y divide-slate-100 dark:divide-white/5">
+                    {(attendanceData.records || []).slice(0, 40).map((record) => (
+                      <li key={record.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                            {record.classTitle} · {record.courseTitle}
+                          </p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {formatCampusDate(record.attendanceDate)} · {record.batch} · {formatTime(record.startTime)}–{formatTime(record.endTime)} · {record.room}
+                          </p>
+                        </div>
+                        <Badge tone={
+                          record.status === 'present'
+                            ? 'success'
+                            : record.status === 'late'
+                              ? 'gold'
+                              : record.status === 'absent'
+                                ? 'danger'
+                                : 'slate'
+                        }>
+                          {record.status}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
           )}
         </div>
       )}

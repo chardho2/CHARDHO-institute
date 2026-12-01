@@ -3,10 +3,11 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import config from './config.js';
-import { get, run, transaction } from './db.js';
+import { all, get, run, transaction } from './db.js';
 import { hashPassword } from './lib/passwords.js';
 import { POLICY_VERSION } from './lib/policies.js';
 import { backfillCertificateSerials, nextCertificateSerial } from './lib/certificates.js';
+import { campusToday, weekdayForDate } from './lib/attendance.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const seedData = JSON.parse(readFileSync(resolve(here, 'seed-data.json'), 'utf8'));
@@ -324,6 +325,65 @@ function seedTimetable() {
   return count;
 }
 
+function shiftDate(date, days) {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+/**
+ * Demo roll calls so the faculty register and student attendance tab have
+ * realistic data on first boot. Idempotent: an existing roll call is preserved.
+ */
+function seedAttendance() {
+  if (get('SELECT COUNT(*) AS count FROM attendance').count > 0) return 0;
+  const today = campusToday();
+  const enrollments = all(
+    "SELECT * FROM enrollments WHERE status != 'cancelled' ORDER BY created_at",
+  );
+  if (!enrollments.length) return 0;
+  const marker = get("SELECT id FROM users WHERE role = 'admin' ORDER BY created_at LIMIT 1");
+  const pattern = ['present', 'present', 'late', 'present', 'absent', 'present', 'present', 'excused'];
+  const timestamp = new Date().toISOString();
+  let count = 0;
+
+  enrollments.forEach((enrollment, enrollmentIndex) => {
+    const sessions = all(
+      `SELECT * FROM class_sessions
+       WHERE course_id = ? AND is_published = 1
+       ORDER BY day_of_week, start_time`,
+      enrollment.course_id,
+    );
+    sessions.forEach((session, sessionIndex) => {
+      const dates = [];
+      for (let back = 0; back < 28 && dates.length < 2; back += 1) {
+        const date = shiftDate(today, -back);
+        if (weekdayForDate(date) === session.day_of_week) dates.push(date);
+      }
+      dates.forEach((date, dateIndex) => {
+        const status = pattern[(enrollmentIndex * 3 + sessionIndex + dateIndex) % pattern.length];
+        run(
+          `INSERT INTO attendance
+             (id, class_session_id, enrollment_id, attendance_date, status, notes,
+              marked_by, marked_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+          `ATT-${randomUUID()}`,
+          session.id,
+          enrollment.id,
+          date,
+          status,
+          marker?.id ?? null,
+          timestamp,
+          timestamp,
+          timestamp,
+        );
+        count += 1;
+      });
+    });
+  });
+  return count;
+}
+
 /**
  * Populate a brand-new database with the institute's catalog and demo accounts.
  * Returns a summary of what was created; safe to call on every boot.
@@ -334,19 +394,28 @@ export function seedDatabase({ force = false } = {}) {
   const existingCourses = get('SELECT COUNT(*) AS count FROM courses').count;
   if (!force && (existingUsers > 0 || existingCourses > 0)) {
     let timetable = 0;
+    let attendance = 0;
     if (config.demoMode && existingCourses > 0) {
       timetable = seedTimetable();
+      attendance = seedAttendance();
     }
     // Older demo databases predate the guidance feature. Give them the sample
     // leads once so the admin queue is not empty on an upgraded install.
     if (config.demoMode && existingCourses > 0 && get('SELECT COUNT(*) AS count FROM guidance_leads').count === 0) {
       seedGuidanceLeads();
-      return { seeded: false, guidanceLeads: 3, timetable, backfilledSerials };
+      return {
+        seeded: false,
+        guidanceLeads: 3,
+        timetable,
+        attendance,
+        backfilledSerials,
+      };
     }
     return {
       seeded: false,
       backfilledSerials,
       ...(timetable ? { timetable } : {}),
+      ...(attendance ? { attendance } : {}),
     };
   }
 
@@ -408,9 +477,12 @@ export function seedDatabase({ force = false } = {}) {
       seedGuidanceLeads();
     }
 
+    const attendanceCount = demo ? seedAttendance() : 0;
+
     return {
       seeded: true,
       timetable: timetableCount,
+      attendance: attendanceCount,
       backfilledSerials,
       courses: seedData.courses.length,
       faculty: seedData.faculty.length,

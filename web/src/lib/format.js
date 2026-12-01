@@ -55,3 +55,17 @@ export const statusTone = {
 export function toneFor(status) {
   return statusTone[status] || statusTone.closed;
 }
+
+/** Format a campus calendar date (YYYY-MM-DD) without shifting time zones. */
+export function formatCampusDate(value) {
+  if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) {
+    const [year, month, day] = value.split('-').map(Number);
+    return new Date(year, month - 1, day).toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  }
+  return formatDate(value);
+}

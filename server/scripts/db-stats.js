@@ -22,6 +22,7 @@ const TABLES = [
   'faculty_notes',
   'guidance_leads',
   'class_sessions',
+  'attendance',
   'student_documents',
 ];
 

@@ -10,6 +10,14 @@ import { authenticate, requireRole } from '../middleware/auth.js';
 import { credentialId } from '../lib/ids.js';
 import { nextCertificateSerial } from '../lib/certificates.js';
 import {
+  ATTENDANCE_STATUSES,
+  attendanceRegister,
+  campusAttendanceSummary,
+  campusToday,
+  isCalendarDate,
+  saveAttendance,
+} from '../lib/attendance.js';
+import {
   readDocumentFile,
   serializeDocument,
 } from '../lib/documents.js';
@@ -132,6 +140,30 @@ const timetableQuerySchema = paginationSchema.extend({
   batch: z.enum(['Morning', 'Evening', 'Weekend']).optional(),
 });
 
+const attendanceQuerySchema = z.object({
+  date: z.string().trim().refine(isCalendarDate, 'Use a date like 2026-11-30').optional(),
+  courseId: z.string().trim().max(64).optional(),
+});
+
+const attendanceSaveSchema = z.object({
+  classSessionId: z.string().trim().min(1).max(80),
+  date: z.string().trim().refine(isCalendarDate, 'Use a date like 2026-11-30'),
+  records: z
+    .array(
+      z.object({
+        enrollmentId: z.string().trim().min(1).max(80),
+        status: z.enum(ATTENDANCE_STATUSES),
+        notes: z.string().trim().max(240).optional(),
+      }),
+    )
+    .min(1)
+    .max(300),
+});
+
+const attendanceSummaryQuerySchema = z.object({
+  courseId: z.string().trim().max(64).optional(),
+});
+
 const documentQuerySchema = paginationSchema.extend({
   status: z.enum(['pending', 'verified', 'rejected']).optional(),
   q: z.string().trim().max(120).optional(),
@@ -203,6 +235,10 @@ router.get('/summary', (_req, res) => {
   const weeklyClasses = count(
     'SELECT COUNT(*) AS count FROM class_sessions WHERE is_published = 1',
   );
+  const attendanceRecords = count('SELECT COUNT(*) AS count FROM attendance');
+  const attendedRecords = count(
+    "SELECT COUNT(*) AS count FROM attendance WHERE status IN ('present', 'late')",
+  );
   const guidanceLeads = count('SELECT COUNT(*) AS count FROM guidance_leads');
   const newGuidanceLeads = count("SELECT COUNT(*) AS count FROM guidance_leads WHERE status = 'new'");
   const revenue = get(
@@ -225,6 +261,10 @@ router.get('/summary', (_req, res) => {
       pendingDocuments,
       verifiedDocuments,
       weeklyClasses,
+      attendanceRecords,
+      attendanceRate: attendanceRecords
+        ? Math.round((attendedRecords / attendanceRecords) * 100)
+        : null,
       guidanceLeads,
       newGuidanceLeads,
       revenueInr: revenue,
@@ -248,6 +288,7 @@ const DATABASE_TABLES = [
   'guidance_leads',
   'student_documents',
   'class_sessions',
+  'attendance',
 ];
 
 /** Read-only inventory of the installed database (admin only). */
@@ -386,6 +427,31 @@ router.patch(
     res.json({ data: serializeEnquiry(get('SELECT * FROM enquiries WHERE id = ?', row.id)) });
   },
 );
+
+// ------------------------------------------------------------- Attendance
+router.get('/attendance', validate({ query: attendanceQuerySchema }), (req, res) => {
+  const date = req.query.date || campusToday();
+  res.json({
+    data: attendanceRegister({
+      date,
+      courseId: req.query.courseId ?? null,
+    }),
+  });
+});
+
+router.get('/attendance/summary', validate({ query: attendanceSummaryQuerySchema }), (req, res) => {
+  res.json({
+    data: campusAttendanceSummary({ courseId: req.query.courseId ?? null }),
+  });
+});
+
+router.post('/attendance', validate({ body: attendanceSaveSchema }), (req, res) => {
+  const result = saveAttendance({ ...req.body, actor: req.user });
+  res.json({
+    data: result,
+    message: `Attendance saved for ${result.saved} student${result.saved === 1 ? '' : 's'} on ${result.date}.`,
+  });
+});
 
 // ------------------------------------------------------------- Timetable
 const TIMETABLE_SELECT = `

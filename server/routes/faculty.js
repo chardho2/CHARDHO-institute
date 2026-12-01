@@ -11,9 +11,36 @@ import {
   serializeUser,
 } from '../lib/serialize.js';
 import { randomUUID } from 'node:crypto';
+import {
+  ATTENDANCE_STATUSES,
+  attendanceRegister,
+  campusToday,
+  isCalendarDate,
+  saveAttendance,
+} from '../lib/attendance.js';
 
 const router = Router();
 router.use(authenticate, requireRole('faculty'));
+
+const attendanceQuerySchema = z.object({
+  date: z.string().trim().refine(isCalendarDate, 'Use a date like 2026-11-30').optional(),
+  courseId: z.string().trim().max(64).optional(),
+});
+
+const attendanceSaveSchema = z.object({
+  classSessionId: z.string().trim().min(1).max(80),
+  date: z.string().trim().refine(isCalendarDate, 'Use a date like 2026-11-30'),
+  records: z
+    .array(
+      z.object({
+        enrollmentId: z.string().trim().min(1).max(80),
+        status: z.enum(ATTENDANCE_STATUSES),
+        notes: z.string().trim().max(240).optional(),
+      }),
+    )
+    .min(1)
+    .max(300),
+});
 
 const noteSchema = z.object({
   title: z.string().trim().min(3).max(200),
@@ -139,6 +166,29 @@ router.delete('/notes/:id', (req, res) => {
   }
   run('DELETE FROM faculty_notes WHERE id = ?', row.id);
   res.json({ data: { deleted: true, id: row.id } });
+});
+
+router.get('/attendance', validate({ query: attendanceQuerySchema }), (req, res) => {
+  const date = req.query.date || campusToday();
+  res.json({
+    data: attendanceRegister({
+      date,
+      instructor: req.user.name,
+      courseId: req.query.courseId ?? null,
+    }),
+  });
+});
+
+router.post('/attendance', validate({ body: attendanceSaveSchema }), (req, res) => {
+  const result = saveAttendance({
+    ...req.body,
+    actor: req.user,
+    instructor: req.user.name,
+  });
+  res.json({
+    data: result,
+    message: `Attendance saved for ${result.saved} student${result.saved === 1 ? '' : 's'} on ${result.date}.`,
+  });
 });
 
 router.get('/students', (req, res) => {

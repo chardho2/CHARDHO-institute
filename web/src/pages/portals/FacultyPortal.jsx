@@ -8,6 +8,7 @@ import { useToast } from '../../context/ToastProvider';
 import PortalLogin from '../../components/PortalLogin';
 import PortalShell from '../../components/PortalShell';
 import TimetableWeek from '../../components/TimetableWeek';
+import AttendanceRegister from '../../components/AttendanceRegister';
 import {
   Badge,
   Button,
@@ -78,6 +79,7 @@ function FacultyDashboard({ user }) {
   const tabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'timetable', label: 'My timetable', count: timetableRows.length },
+    { id: 'attendance', label: 'Attendance' },
     { id: 'notes', label: 'My notes', count: noteList.length },
     { id: 'students', label: 'Batch students', count: studentRows.length },
     { id: 'profile', label: 'Profile' },
@@ -223,6 +225,14 @@ function FacultyDashboard({ user }) {
             <TimetableWeek sessions={timetableRows} />
           )}
         </div>
+      )}
+
+      {tab === 'attendance' && (
+        <AttendanceRegister
+          basePath="/api/faculty"
+          title="Mark class attendance"
+          description="Choose a class date, then save present, late, absent or excused for each student on the programme roll. Corrections overwrite the earlier mark and keep the audit timestamp."
+        />
       )}
 
       {!summary.loading && tab === 'notes' && (

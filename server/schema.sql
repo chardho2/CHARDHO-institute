@@ -212,3 +212,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_class_sessions_slot
   ON class_sessions(course_id, batch, day_of_week, start_time);
 CREATE INDEX IF NOT EXISTS idx_class_sessions_course
   ON class_sessions(course_id, is_published, day_of_week, start_time);
+
+-- Class attendance is recorded per scheduled slot, per calendar date and per
+-- enrollment. The unique key makes the faculty save operation an idempotent
+-- upsert, so correcting a status never duplicates a roll-call row.
+CREATE TABLE IF NOT EXISTS attendance (
+  id               TEXT PRIMARY KEY,
+  class_session_id TEXT NOT NULL REFERENCES class_sessions(id) ON DELETE CASCADE,
+  enrollment_id    TEXT NOT NULL REFERENCES enrollments(id) ON DELETE CASCADE,
+  attendance_date  TEXT NOT NULL,
+  status           TEXT NOT NULL CHECK (status IN ('present', 'absent', 'late', 'excused')),
+  notes            TEXT,
+  marked_by        TEXT REFERENCES users(id) ON DELETE SET NULL,
+  marked_at        TEXT NOT NULL,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL,
+  UNIQUE (class_session_id, enrollment_id, attendance_date)
+);
+CREATE INDEX IF NOT EXISTS idx_attendance_enrollment
+  ON attendance(enrollment_id, attendance_date DESC);
+CREATE INDEX IF NOT EXISTS idx_attendance_class_date
+  ON attendance(class_session_id, attendance_date DESC);

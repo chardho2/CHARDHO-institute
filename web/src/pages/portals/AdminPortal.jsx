@@ -3,6 +3,7 @@ import {
   Archive,
   Award,
   BadgeCheck,
+  CalendarCheck2,
   CalendarDays,
   Check,
   CircleDollarSign,
@@ -31,6 +32,7 @@ import { useAuth } from '../../context/AuthProvider';
 import { useToast } from '../../context/ToastProvider';
 import PortalLogin from '../../components/PortalLogin';
 import PortalShell from '../../components/PortalShell';
+import AttendanceRegister from '../../components/AttendanceRegister';
 import {
   Badge,
   Button,
@@ -401,6 +403,7 @@ function AdminDashboard({ user }) {
     { id: 'enrollments', label: 'Enrollments', count: enrollmentRows.length },
     { id: 'documents', label: 'Documents', count: pendingDocumentCount },
     { id: 'timetable', label: 'Timetable', count: timetableRows.length },
+    { id: 'attendance', label: 'Attendance', count: stats?.attendanceRecords || 0 },
     { id: 'guidance', label: 'Guidance', count: guidanceRows.length },
     { id: 'catalog', label: 'Catalog', count: courseRows.length },
     { id: 'certificates', label: 'Certificates', count: certificateRows.length },
@@ -502,6 +505,10 @@ function AdminDashboard({ user }) {
                   <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                   Manage class timetable
                 </Button>
+                <Button variant="ghost" className="w-full" size="sm" onClick={() => setTab('attendance')}>
+                  <CalendarCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Mark attendance
+                </Button>
                 <Button variant="ghost" className="w-full" size="sm" onClick={() => setTab('guidance')}>
                   <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                   Review guidance leads
@@ -510,6 +517,15 @@ function AdminDashboard({ user }) {
                   <Database className="h-3.5 w-3.5" aria-hidden="true" />
                   Inspect the database
                 </Button>
+              </section>
+              <section className="card space-y-2 p-5">
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">Attendance</h2>
+                <p className="font-display text-2xl font-black text-brand-700 dark:text-accent-300">
+                  {stats.attendanceRate == null ? '—' : `${stats.attendanceRate}%`}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  across {stats.attendanceRecords || 0} saved roll-call entries.
+                </p>
               </section>
               <section className="card space-y-2 p-5">
                 <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">Placement mix</h2>
@@ -1003,6 +1019,16 @@ function AdminDashboard({ user }) {
             </div>
           </div>
         </section>
+      )}
+
+      {tab === 'attendance' && (
+        <AttendanceRegister
+          basePath="/api/admin"
+          courses={courseRows}
+          showCourseFilter
+          title="Campus attendance register"
+          description="Every programme, every scheduled class. Mark or correct a roll call; students see their own percentage and history in the student portal."
+        />
       )}
 
       {tab === 'guidance' && (
