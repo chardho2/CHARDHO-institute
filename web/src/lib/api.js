@@ -43,8 +43,10 @@ export function clearToken() {
   setToken(null);
 }
 
+export const CLIENT_BUILD = 'web-2026-12-01';
+
 async function request(path, { method = 'GET', body, auth = true, timeout = 15000 } = {}) {
-  const headers = { accept: 'application/json' };
+  const headers = { accept: 'application/json', 'x-chardho-client': CLIENT_BUILD };
   const token = getToken();
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (token) headers.authorization = `Bearer ${token}`;

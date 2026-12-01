@@ -84,6 +84,7 @@ export function createApp() {
           'X-Document-Type',
           'X-File-Name',
           'X-Enrollment-Id',
+          'X-Chardho-Client',
         ],
         maxAge: 600,
       }),
@@ -99,8 +100,10 @@ export function createApp() {
       res.on('finish', () => {
         const ms = Number(process.hrtime.bigint() - startedAt) / 1e6;
         if (req.originalUrl.startsWith('/api')) {
+          const client = req.get('x-chardho-client');
           console.log(
-            `${req.method} ${req.originalUrl} ${res.statusCode} ${ms.toFixed(1)}ms`,
+            `${req.method} ${req.originalUrl} ${res.statusCode} ${ms.toFixed(1)}ms` +
+              (client ? ` [${client}]` : ' [unversioned client]'),
           );
         }
       });

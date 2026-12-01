@@ -127,6 +127,7 @@ test('the API client stores Bearer tokens and handles failures', () => {
   assert.match(api, /class ApiError/);
   assert.match(api, /let memoryToken/, 'tokens survive when sessionStorage is blocked');
   assert.match(api, /getToken\(\) === token/, 'stale 401s do not clear a newer session');
+  assert.match(api, /x-chardho-client/, 'API calls report the client build for diagnosis');
   assert.match(api, /export function setToken/);
   assert.match(read('web/src/context/AuthProvider.jsx'), /saveToken/, 'login uses the shared token store');
   assert.match(read('web/src/lib/documents.js'), /memoryDocumentToken/);
