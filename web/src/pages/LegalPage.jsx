@@ -301,7 +301,6 @@ const CONTENT = {
           'Contact details you submit — name, phone, email, course of interest and message on enquiry, enrollment, guidance and callback forms.',
           'Admission and student records — roll number, department, batch, fee track, payment preference, instalment status, attendance, assessment and certificate records.',
           'Guidance answers — the five fit-check answers, the recommended program and the match score, so an advisor can continue the conversation.',
-          'Questions you type or dictate into the course guide. They are used to generate an answer and are not saved unless you submit a callback plan.',
           'Portal account data — hashed password, session records, OTP issue/expiry metadata and account status.',
           'Technical logs — IP address, browser user-agent, request path and response time for security, rate limiting and troubleshooting.',
         ],
@@ -343,7 +342,7 @@ const CONTENT = {
           'Role-based access control separates student, faculty and admin data; students can read only their own records and mentors only their own notes.',
           'All database access uses prepared statements with Zod validation on every write.',
           'Rate limits protect the API, login and public forms; authenticated API responses are marked no-store so shared proxies cannot cache them.',
-          'A restrictive Content-Security-Policy limits scripts, styles and images to this origin and Google Fonts, and blocks plugins and cross-origin form posts. No-referrer, nosniff and a permissions policy (camera and geolocation off, microphone allowed only for this site\'s user-initiated voice input) are sent with every response. Production deployments serve the site over HTTPS.',
+          'A restrictive Content-Security-Policy limits scripts, styles and images to this origin and Google Fonts, and blocks plugins and cross-origin form posts. No-referrer, nosniff and a camera/microphone/geolocation permissions policy are sent with every response. Production deployments serve the site over HTTPS.',
           'Every policy acceptance is written server-side with a timestamp and the policy version you saw; the browser cannot choose or backdate those values.',
           'Database files and the development JWT secret sit outside version control with restricted filesystem permissions; backups stay on campus-controlled storage.',
         ],
@@ -386,17 +385,8 @@ const CONTENT = {
         ],
       },
       {
-        id: 'voice',
-        title: '9. Voice assistance',
-        paragraphs: [
-          'The course guide can listen to a question and read replies aloud using your browser’s built-in speech recognition and speech synthesis. Voice is optional: text input, the fit check and every form continue to work with the microphone denied.',
-          'The microphone opens only when you tap a microphone button; the guide does not open or listen by itself on a normal visit. The browser stops listening when you tap Stop, send a question or close the guide. Your browser sends the audio to its own speech-recognition service (for example Google, Apple or Microsoft) under that provider’s terms; Chardho does not receive, record or store the audio.',
-          'When the browser returns a transcript, it appears in the chat box and is sent as a normal text question to our API. Spoken replies are generated on your device from the text we return — no audio recording is made. Enquiry, enrollment and guidance callback forms never use the microphone; submitting one still requires the consent described above.',
-        ],
-      },
-      {
         id: 'rights',
-        title: '10. Your rights',
+        title: '9. Your rights',
         paragraphs: [
           'You can ask for a copy of your data, correct inaccurate details, withdraw consent, or request deletion of enquiry and guidance records. Write to admissions@chardho.com from the phone/email on your record; we may ask for proof of identity.',
           'Some records cannot be deleted immediately — for example fee receipts required for tax, or certificate records needed to keep a credential verifiable. We will explain what is retained and why, and aim to respond within 30 days (or sooner where law requires).',
@@ -404,7 +394,7 @@ const CONTENT = {
       },
       {
         id: 'incidents',
-        title: '11. Security incidents',
+        title: '10. Security incidents',
         paragraphs: [
           'If we become aware of a breach affecting personal data, we contain it, assess the risk and notify affected students and the relevant authorities where required. We keep an internal incident record and fix the root cause.',
           'Report a suspected vulnerability to admissions@chardho.com with steps to reproduce. Please do not access other students’ data, run disruptive tests or test against the live database; we will acknowledge good-faith reports within three working days.',
@@ -412,14 +402,14 @@ const CONTENT = {
       },
       {
         id: 'changes',
-        title: '12. Changes to this notice',
+        title: '11. Changes to this notice',
         paragraphs: [
           'We update this notice when our systems or the law change. The version and date at the top of this page identify the current text, and new consents record that version. Material changes are announced on the campus noticeboard and by email or phone where we hold your details.',
         ],
       },
       {
         id: 'contact',
-        title: '13. Contact',
+        title: '12. Contact',
         paragraphs: [
           'Privacy & Grievance Desk, Chardho Aspire Institute, Lakshmi Nagar, Muddireddypalli, Hindupur, AP 515201. Phone/WhatsApp +91 94926 20142 · admissions@chardho.com · Monday to Saturday, 9:00 AM – 7:00 PM.',
         ],

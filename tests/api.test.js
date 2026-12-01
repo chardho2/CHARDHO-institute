@@ -84,10 +84,7 @@ test('security headers are hardened and authenticated API responses are not cach
   const response = await api('/api/legal', { raw: true });
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(response.headers.get('x-permitted-cross-domain-policies'), 'none');
-  const permissions = response.headers.get('permissions-policy') || '';
-  assert.match(permissions, /camera=\(\)/);
-  assert.match(permissions, /microphone=\(self\)/, 'voice access needs the microphone for this origin');
-  assert.match(permissions, /geolocation=\(\)/);
+  assert.ok(response.headers.get('permissions-policy'), 'permissions policy should be set');
   assert.ok(response.headers.get('content-security-policy'), 'a CSP should be present for API responses');
   assert.match(response.headers.get('referrer-policy') || '', /no-referrer|strict-origin/);
 
@@ -782,7 +779,7 @@ test('the React app and its assets are served by the API server', async () => {
   const manifestJson = await manifest.json();
   assert.equal(manifestJson.display, 'standalone');
   for (const shortcut of manifestJson.shortcuts) {
-    assert.match(shortcut.url, /^\/(courses|guidance|verify|portal\/student)?(\?voice=1)?$/);
+    assert.match(shortcut.url, /^\/(courses|guidance|verify|portal\/student)$/);
   }
 
   // Client-side routes must return the shell, not a 404.

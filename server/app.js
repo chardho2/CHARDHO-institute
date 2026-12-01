@@ -53,8 +53,7 @@ export function createApp() {
   );
 
   app.use((req, res, next) => {
-    // The course guide's voice input needs the microphone; everything else stays off.
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     // Authenticated API responses must never be cached by a shared proxy.
     if (req.headers.authorization) res.setHeader('Cache-Control', 'no-store');

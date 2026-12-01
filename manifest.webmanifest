@@ -65,12 +65,6 @@
       "short_name": "Guidance",
       "description": "Find the right program in 60 seconds",
       "url": "/guidance"
-    },
-    {
-      "name": "Voice guide",
-      "short_name": "Voice",
-      "description": "Open the course guide with voice commands",
-      "url": "/?voice=1"
     }
   ]
 }
