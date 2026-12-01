@@ -198,6 +198,8 @@ export function createApp() {
             'POST /api/admin/announcements',
             'POST /api/admin/certificates',
             'GET /api/admin/users',
+            'POST /api/admin/users',
+            'PATCH /api/admin/users/:id',
           ],
         },
       },

@@ -8,6 +8,8 @@ import { validate } from '../middleware/validate.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { credentialId } from '../lib/ids.js';
 import { nextCertificateSerial } from '../lib/certificates.js';
+import { hashPassword } from '../lib/passwords.js';
+import { normalizePhone } from '../lib/phone.js';
 import { databaseInventory } from '../lib/database-inventory.js';
 import {
   ATTENDANCE_STATUSES,
@@ -86,6 +88,35 @@ const issueCertificateSchema = z.object({
   grade: z.string().trim().max(60).default('A+ (Distinction)'),
   studentEmail: z.string().trim().email().max(160).optional(),
 });
+
+const userCreateSchema = z
+  .object({
+    role: z.enum(['student', 'faculty']),
+    name: z.string().trim().min(2).max(120),
+    email: z.string().trim().email().max(160),
+    phone: z
+      .string()
+      .trim()
+      .max(25)
+      .refine((value) => !value || Boolean(normalizePhone(value)), 'Enter a valid mobile number')
+      .optional(),
+    password: z.string().min(8, 'Use at least 8 characters').max(200),
+    rollNo: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9-]{2,39}$/, 'Use letters, digits and dashes')
+      .optional(),
+    department: z.string().trim().max(120).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.role === 'student' && !value.rollNo) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['rollNo'],
+        message: 'A student account needs a roll number',
+      });
+    }
+  });
 
 const userPatchSchema = z.object({
   isActive: z.boolean(),
@@ -866,6 +897,60 @@ router.get('/users', validate({ query: paginationSchema }), (req, res) => {
     offset,
   );
   res.json({ data: rows.map(serializeUser), meta: { total, limit, offset } });
+});
+
+function accountByPhone(phone) {
+  const target = normalizePhone(phone);
+  if (!target) return null;
+  return all('SELECT id, email, phone FROM users WHERE phone IS NOT NULL').find(
+    (user) => normalizePhone(user.phone) === target,
+  ) ?? null;
+}
+
+router.post('/users', validate({ body: userCreateSchema }), (req, res) => {
+  const body = req.body;
+  const email = body.email.trim().toLowerCase();
+  const phone = body.phone ? normalizePhone(body.phone) : null;
+  const rollNo = body.role === 'student' ? body.rollNo.trim().toUpperCase() : null;
+
+  if (get('SELECT id FROM users WHERE LOWER(email) = LOWER(?)', email)) {
+    throw ApiError.conflict('An account with that email address already exists.');
+  }
+  if (rollNo && get('SELECT id FROM users WHERE UPPER(roll_no) = UPPER(?)', rollNo)) {
+    throw ApiError.conflict('That roll number is already in use.');
+  }
+  if (phone) {
+    // Keep the mobile number unambiguous: sign-in treats it as an identifier.
+    const owner = accountByPhone(phone);
+    if (owner) throw ApiError.conflict('That mobile number is already linked to another account.');
+  }
+
+  const id = randomUUID();
+  const timestamp = new Date().toISOString();
+  const department = body.department?.trim()
+    || (body.role === 'faculty' ? 'Faculty' : 'Chardho Aspire Institute');
+
+  run(
+    `INSERT INTO users
+       (id, role, name, email, phone, roll_no, department, password_hash, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+    id,
+    body.role,
+    body.name.trim(),
+    email,
+    phone,
+    rollNo,
+    department,
+    hashPassword(body.password),
+    timestamp,
+    timestamp,
+  );
+
+  const row = get('SELECT * FROM users WHERE id = ?', id);
+  res.status(201).json({
+    data: serializeUser(row),
+    message: `${row.name} can now sign in as a ${row.role} with the password you set.`,
+  });
 });
 
 router.patch('/users/:id', validate({ body: userPatchSchema }), (req, res) => {

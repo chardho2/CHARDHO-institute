@@ -18,7 +18,8 @@ verify or reject.
 - **Database:** SQLite by default (single file, WAL mode, 14 tables); PostgreSQL 14+ via `DATABASE_URL`
 - **Auth:** bcrypt password hashes + JWT access tokens with revocable sessions,
   email/roll/mobile sign-in, Google Identity Services, HMAC-hashed OTPs for
-  students/faculty/admin, campus PIN for administrators
+  students/faculty/admin, campus PIN for administrators, and an admin-only
+  account-provisioning screen
 - **Serving:** Express serves the Vite build (`web/site`) with SPA fallback, so
   `/courses/fs-web`, `/verify` and `/portal/student` are real URLs
 
@@ -81,7 +82,7 @@ These accounts are **not created when `NODE_ENV=production`** unless
 | `/portals` | Portal chooser |
 | `/portal/student` | Student dashboard: timetable, attendance percentage/history, notes and certificates (role-protected) |
 | `/portal/faculty` | Teaching timetable, **mark class attendance**, publish notes, batch students, profile (role-protected) |
-| `/portal/admin` | KPIs, enrollments, **document review**, class timetable, **campus attendance**, catalog, certificates, enquiries, database (password + PIN session) |
+| `/portal/admin` | KPIs, enrollments, **document review**, class timetable, **campus attendance**, catalog, certificates, enquiries, **account provisioning**, database (password + PIN session) |
 
 Every route above is behind **`AccessGate`**: visitors first see a full-screen
 campus login (`student`, `faculty` or `admin`), and only the portal matching
@@ -527,6 +528,14 @@ matching. Administrators still need the campus `pin` for password and OTP
 sign-in, and cannot use Google sign-in. Demo mode returns `demoCode` from the
 OTP request so the published demo can be exercised without an SMS provider.
 
+Signed-in administrators create student and faculty logins from **Admin →
+Accounts** (`POST /api/admin/users`). Staff enter the name, email, optional
+mobile number, student roll number, department and an initial password; the
+password is hashed immediately and never returned by the API. The same screen
+can disable or re-enable an account, which also revokes its sessions. There is
+still no public self-signup, and administrator accounts are created with
+`npm run create-admin`.
+
 Google sign-in requires `GOOGLE_CLIENT_ID` (a public Web application OAuth
 client ID) and that the Google account's verified email matches an existing
 student or faculty row. The browser receives a Google ID token and the server
@@ -601,6 +610,7 @@ idempotent, so marking the same class and date again corrects the previous row.
 | `GET`/`POST` | `/api/admin/certificates` | List / issue credentials (serial allocated server-side) |
 | `PATCH` | `/api/admin/certificates/:id/revoke` | Revoke a credential |
 | `GET` | `/api/admin/users` | Accounts (no password hashes) |
+| `POST` | `/api/admin/users` | `{ role, name, email, phone?, password, rollNo?, department? }` — create a student/faculty login |
 | `PATCH` | `/api/admin/users/:id` | `{ isActive }` — also revokes sessions |
 
 ---

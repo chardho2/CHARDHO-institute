@@ -195,6 +195,15 @@ test('applicants upload ID and qualification files and staff track verification'
   assert.ok(admin.includes('Review documents'));
 });
 
+test('the admin portal provisions student and faculty accounts', () => {
+  const admin = pages.Admin;
+  assert.match(admin, /api\.post\('\/api\/admin\/users'/);
+  assert.match(admin, /Create a campus account/);
+  assert.match(admin, /Generate/);
+  assert.match(admin, /isActive/);
+  assert.match(admin, /Accounts/);
+});
+
 test('weekly class timings are published publicly and inside every portal', () => {
   const week = read('web/src/components/TimetableWeek.jsx');
   const model = read('web/src/lib/timetable.js');

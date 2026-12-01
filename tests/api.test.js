@@ -1468,6 +1468,182 @@ test('admin can list users without leaking password hashes', async () => {
   assert.ok(res.body.data.every((user) => !('password_hash' in user)));
 });
 
+test('admins can create student and faculty accounts without leaking passwords', async () => {
+  const forbidden = await api('/api/admin/users', {
+    method: 'POST',
+    token: state.facultyToken,
+    body: {
+      role: 'student',
+      name: 'Naveen Reddy',
+      email: 'naveen.reddy@chardho.com',
+      password: 'Welcome2026!',
+      rollNo: 'HDP-2026-141',
+    },
+  });
+  assert.equal(forbidden.status, 403);
+
+  const created = await api('/api/admin/users', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      role: 'student',
+      name: 'Naveen Reddy',
+      email: 'Naveen.Reddy@Chardho.com',
+      phone: '+91 97000 00001',
+      password: 'Welcome2026!',
+      rollNo: 'hdp-2026-141',
+      department: 'Data Analytics',
+    },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(created.body.data.role, 'student');
+  assert.equal(created.body.data.email, 'naveen.reddy@chardho.com');
+  assert.equal(created.body.data.phone, '+919700000001');
+  assert.equal(created.body.data.rollNo, 'HDP-2026-141');
+  assert.ok(!('password_hash' in created.body.data));
+  assert.ok(!JSON.stringify(created.body).includes('Welcome2026!'));
+  state.createdStudentId = created.body.data.id;
+
+  const byEmail = await login('student', 'naveen.reddy@chardho.com', 'Welcome2026!');
+  assert.equal(byEmail.user.email, 'naveen.reddy@chardho.com');
+  const byMobile = await login('student', '+91 97000 00001', 'Welcome2026!');
+  assert.equal(byMobile.user.id, created.body.data.id);
+  const byRoll = await login('student', 'HDP-2026-141', 'Welcome2026!');
+  assert.equal(byRoll.user.id, created.body.data.id);
+
+  const duplicateEmail = await api('/api/admin/users', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      role: 'student',
+      name: 'Someone Else',
+      email: 'naveen.reddy@chardho.com',
+      password: 'Welcome2026!',
+      rollNo: 'HDP-2026-142',
+    },
+  });
+  assert.equal(duplicateEmail.status, 409);
+
+  const duplicatePhone = await api('/api/admin/users', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      role: 'student',
+      name: 'Someone Else',
+      email: 'other.student@chardho.com',
+      phone: '9700000001',
+      password: 'Welcome2026!',
+      rollNo: 'HDP-2026-143',
+    },
+  });
+  assert.equal(duplicatePhone.status, 409);
+
+  const duplicateRoll = await api('/api/admin/users', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      role: 'student',
+      name: 'Someone Else',
+      email: 'other.student@chardho.com',
+      password: 'Welcome2026!',
+      rollNo: 'HDP-2026-141',
+    },
+  });
+  assert.equal(duplicateRoll.status, 409);
+
+  const weakPassword = await api('/api/admin/users', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      role: 'student',
+      name: 'Someone Else',
+      email: 'other.student@chardho.com',
+      password: 'short',
+      rollNo: 'HDP-2026-144',
+    },
+  });
+  assert.equal(weakPassword.status, 422);
+
+  const badPhone = await api('/api/admin/users', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      role: 'student',
+      name: 'Someone Else',
+      email: 'other.student@chardho.com',
+      phone: '12',
+      password: 'Welcome2026!',
+      rollNo: 'HDP-2026-145',
+    },
+  });
+  assert.equal(badPhone.status, 422);
+
+  const adminRole = await api('/api/admin/users', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      role: 'admin',
+      name: 'Another Admin',
+      email: 'another.admin@chardho.com',
+      password: 'Welcome2026!',
+    },
+  });
+  assert.equal(adminRole.status, 422);
+
+  const faculty = await api('/api/admin/users', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      role: 'faculty',
+      name: 'New Mentor',
+      email: 'new.mentor@chardho.com',
+      phone: '+91 97000 00002',
+      password: 'Mentor2026!',
+      department: 'Cyber Security',
+    },
+  });
+  assert.equal(faculty.status, 201);
+  const facultyLogin = await login('faculty', 'new.mentor@chardho.com', 'Mentor2026!');
+  assert.equal(facultyLogin.user.role, 'faculty');
+});
+
+test('disabling a created account blocks sign-in and re-enabling restores it', async () => {
+  const users = await api('/api/admin/users', { token: state.adminToken });
+  const created = users.body.data.find((user) => user.id === state.createdStudentId);
+  assert.ok(created);
+
+  const disabled = await api(`/api/admin/users/${created.id}`, {
+    method: 'PATCH',
+    token: state.adminToken,
+    body: { isActive: false },
+  });
+  assert.equal(disabled.status, 200);
+  assert.equal(disabled.body.data.isActive, false);
+
+  const blocked = await api('/api/auth/login', {
+    method: 'POST',
+    body: { role: 'student', identifier: 'naveen.reddy@chardho.com', password: 'Welcome2026!' },
+  });
+  assert.equal(blocked.status, 401);
+
+  const enabled = await api(`/api/admin/users/${created.id}`, {
+    method: 'PATCH',
+    token: state.adminToken,
+    body: { isActive: true },
+  });
+  assert.equal(enabled.status, 200);
+  const restored = await login('student', 'naveen.reddy@chardho.com', 'Welcome2026!');
+  assert.equal(restored.user.id, created.id);
+
+  const admin = users.body.data.find((user) => user.role === 'admin');
+  const selfDisable = await api(`/api/admin/users/${admin.id}`, {
+    method: 'PATCH',
+    token: state.adminToken,
+    body: { isActive: false },
+  });
+  assert.equal(selfDisable.status, 400);
+});
+
 // --------------------------------------------------------------- Hardening
 test('malformed JSON and oversized/unknown API routes return JSON errors', async () => {
   const response = await api('/api/enrollments', {

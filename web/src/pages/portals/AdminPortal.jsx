@@ -20,6 +20,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -126,11 +127,14 @@ function AdminDashboard({ user }) {
   const [documentFilter, setDocumentFilter] = useState('All');
   const [documentSearch, setDocumentSearch] = useState('');
   const debouncedDocumentSearch = useDebounced(documentSearch, 200);
+  const [accountSearch, setAccountSearch] = useState('');
+  const debouncedAccountSearch = useDebounced(accountSearch, 200);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounced(search, 200);
   const [refreshKey, setRefreshKey] = useState(0);
   const [courseModal, setCourseModal] = useState(false);
   const [certificateModal, setCertificateModal] = useState(false);
+  const [accountModal, setAccountModal] = useState(false);
   const [reviewAction, setReviewAction] = useState(null);
   const [reviewNotes, setReviewNotes] = useState('');
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -139,6 +143,7 @@ function AdminDashboard({ user }) {
   const [slotBusy, setSlotBusy] = useState(false);
   const [timetableCourse, setTimetableCourse] = useState('all');
   const [busy, setBusy] = useState(null);
+  const [accountBusy, setAccountBusy] = useState(null);
 
   const summary = useApi('/api/admin/summary', { refreshKey });
   const enrollments = useApi('/api/admin/enrollments?limit=100', { refreshKey });
@@ -149,6 +154,7 @@ function AdminDashboard({ user }) {
   const documents = useApi('/api/admin/documents?limit=100', { refreshKey });
   const timetable = useApi('/api/admin/timetable?limit=100', { refreshKey });
   const database = useApi('/api/admin/database', { refreshKey });
+  const accounts = useApi('/api/admin/users?limit=100', { refreshKey });
 
   const refreshAll = () => setRefreshKey((value) => value + 1);
 
@@ -192,6 +198,28 @@ function AdminDashboard({ user }) {
     ? timetableRows
     : timetableRows.filter((row) => row.courseId === timetableCourse);
   const stats = summary.data;
+  const accountRows = accounts.data || [];
+  const filteredAccounts = useMemo(() => {
+    const needle = debouncedAccountSearch.trim().toLowerCase();
+    if (!needle) return accountRows;
+    return accountRows.filter((row) =>
+      [row.name, row.email, row.phone, row.rollNo, row.role, row.department]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(needle)));
+  }, [accountRows, debouncedAccountSearch]);
+
+  const toggleAccount = async (row) => {
+    setAccountBusy(row.id);
+    try {
+      await api.patch(`/api/admin/users/${row.id}`, { isActive: !row.isActive });
+      push(`${row.name} can ${row.isActive ? 'no longer' : 'now'} sign in.`, 'success');
+      refreshAll();
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setAccountBusy(null);
+    }
+  };
 
   const updateEnrollment = async (row, status) => {
     setBusy(row.id);
@@ -408,6 +436,7 @@ function AdminDashboard({ user }) {
     { id: 'catalog', label: 'Catalog', count: courseRows.length },
     { id: 'certificates', label: 'Certificates', count: certificateRows.length },
     { id: 'enquiries', label: 'Enquiries', count: enquiryRows.length },
+    { id: 'accounts', label: 'Accounts', count: accountRows.length },
     { id: 'database', label: 'Database' },
   ];
 
@@ -496,6 +525,10 @@ function AdminDashboard({ user }) {
                 <Button variant="secondary" className="w-full" size="sm" onClick={() => setCertificateModal(true)}>
                   <Award className="h-3.5 w-3.5" aria-hidden="true" />
                   Issue a certificate
+                </Button>
+                <Button variant="ghost" className="w-full" size="sm" onClick={() => setAccountModal(true)}>
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Create an account
                 </Button>
                 <Button variant="ghost" className="w-full" size="sm" onClick={() => setTab('documents')}>
                   <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1355,6 +1388,131 @@ function AdminDashboard({ user }) {
         </section>
       )}
 
+      {tab === 'accounts' && (
+        <section className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                Campus accounts
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Create student and faculty logins, then switch access on or off. Administrator
+                accounts are provisioned from the server.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                <label htmlFor="account-search" className="sr-only">Search accounts</label>
+                <Input
+                  id="account-search"
+                  value={accountSearch}
+                  onChange={(event) => setAccountSearch(event.target.value)}
+                  placeholder="Name, email, mobile or roll"
+                  className="pl-9"
+                />
+              </div>
+              <Button size="sm" onClick={() => setAccountModal(true)}>
+                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                Create account
+              </Button>
+            </div>
+          </div>
+
+          {accounts.error && (
+            <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-700 dark:text-rose-300">
+              {accounts.error.message}
+            </p>
+          )}
+
+          <div className="card overflow-hidden">
+            {accounts.loading ? (
+              <div className="space-y-3 p-5">
+                {Array.from({ length: 4 }).map((_, index) => (
+                  <div key={index} className="skeleton h-10" />
+                ))}
+              </div>
+            ) : filteredAccounts.length === 0 ? (
+              <div className="p-5">
+                <EmptyState
+                  icon={Users}
+                  title="No accounts match"
+                  description="Clear the search or create a student or faculty login."
+                />
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left text-xs">
+                  <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:bg-white/5 dark:text-slate-400">
+                    <tr>
+                      <th className="px-4 py-3 font-extrabold">Account</th>
+                      <th className="px-4 py-3 font-extrabold">Role</th>
+                      <th className="px-4 py-3 font-extrabold">Mobile</th>
+                      <th className="px-4 py-3 font-extrabold">Roll / Department</th>
+                      <th className="px-4 py-3 font-extrabold">Status</th>
+                      <th className="px-4 py-3 font-extrabold">Access</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                    {filteredAccounts.map((row) => (
+                      <tr key={row.id} className="align-top">
+                        <td className="px-4 py-3">
+                          <p className="font-extrabold text-slate-900 dark:text-white">{row.name}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">{row.email}</p>
+                          <p className="text-[9px] text-slate-400">
+                            Joined {formatDate(row.createdAt)}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone={row.role === 'admin' ? 'danger' : row.role === 'faculty' ? 'accent' : 'brand'}>
+                            {row.role}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-200">
+                          {row.phone || '—'}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
+                          <p className="font-mono text-[10px]">{row.rollNo || '—'}</p>
+                          <p className="text-[10px] text-slate-400">{row.department || '—'}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone={row.isActive ? 'success' : 'slate'}>
+                            {row.isActive ? 'Active' : 'Disabled'}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3">
+                          {row.id === user.id ? (
+                            <Badge tone="gold">You</Badge>
+                          ) : accountBusy === row.id ? (
+                            <Spinner />
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant={row.isActive ? 'ghost' : 'success'}
+                              onClick={() => toggleAccount(row)}
+                            >
+                              {row.isActive
+                                ? <X className="h-3 w-3 text-rose-500" aria-hidden="true" />
+                                : <Check className="h-3 w-3" aria-hidden="true" />}
+                              {row.isActive ? 'Disable' : 'Enable'}
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Passwords are stored only as bcrypt hashes. Share the initial password with the account
+            holder through a secure channel; disabling an account also revokes its sessions.
+          </p>
+        </section>
+      )}
+
       {tab === 'database' && (
         <section className="space-y-4">
           <div className="card space-y-3 p-5">
@@ -1468,6 +1626,14 @@ function AdminDashboard({ user }) {
         )}
       </Modal>
 
+      <AccountModal
+        open={accountModal}
+        onClose={() => setAccountModal(false)}
+        onCreated={() => {
+          setAccountModal(false);
+          refreshAll();
+        }}
+      />
       <CourseModal
         open={courseModal}
         onClose={() => setCourseModal(false)}
@@ -1486,6 +1652,179 @@ function AdminDashboard({ user }) {
         }}
       />
     </PortalShell>
+  );
+}
+
+const EMPTY_ACCOUNT = {
+  role: 'student',
+  name: '',
+  email: '',
+  phone: '',
+  password: '',
+  rollNo: '',
+  department: '',
+};
+
+function generatePassword() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('');
+}
+
+function AccountModal({ open, onClose, onCreated }) {
+  const { push } = useToast();
+  const [form, setForm] = useState(EMPTY_ACCOUNT);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+
+  const close = () => {
+    setForm(EMPTY_ACCOUNT);
+    setError(null);
+    onClose();
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const payload = await api.post('/api/admin/users', {
+        role: form.role,
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim() || undefined,
+        password: form.password,
+        ...(form.role === 'student' ? { rollNo: form.rollNo.trim() } : {}),
+        department: form.department.trim() || undefined,
+      });
+      push(payload.message || 'Account created.', 'success');
+      setForm(EMPTY_ACCOUNT);
+      onCreated();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={close}
+      title="Create a campus account"
+      description="The new account can use the password, email, mobile number or (for students) roll number to sign in."
+      size="lg"
+    >
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Role" htmlFor="account-role">
+            <Select id="account-role" value={form.role} onChange={update('role')}>
+              <option value="student">Student</option>
+              <option value="faculty">Faculty</option>
+            </Select>
+          </Field>
+          <Field label="Full name" htmlFor="account-name">
+            <Input
+              id="account-name"
+              value={form.name}
+              onChange={update('name')}
+              autoComplete="off"
+              placeholder="e.g. Ravi Teja"
+              required
+            />
+          </Field>
+          <Field label="Campus email" htmlFor="account-email">
+            <Input
+              id="account-email"
+              type="email"
+              value={form.email}
+              onChange={update('email')}
+              autoComplete="off"
+              placeholder="name@chardho.com"
+              required
+            />
+          </Field>
+          <Field label="Mobile number" htmlFor="account-phone" hint="Optional, but enables mobile sign-in.">
+            <Input
+              id="account-phone"
+              type="tel"
+              value={form.phone}
+              onChange={update('phone')}
+              autoComplete="off"
+              placeholder="+91 94926 20142"
+            />
+          </Field>
+          {form.role === 'student' && (
+            <Field label="Roll number" htmlFor="account-roll" hint="Used for student sign-in.">
+              <Input
+                id="account-roll"
+                value={form.rollNo}
+                onChange={update('rollNo')}
+                autoComplete="off"
+                placeholder="HDP-2026-141"
+                required
+              />
+            </Field>
+          )}
+          <Field label="Department / programme" htmlFor="account-department">
+            <Input
+              id="account-department"
+              value={form.department}
+              onChange={update('department')}
+              autoComplete="off"
+              placeholder={form.role === 'faculty' ? 'Full-Stack Engineering' : 'Full-Stack Web Development'}
+            />
+          </Field>
+          <Field
+            label="Initial password"
+            htmlFor="account-password"
+            className="sm:col-span-2"
+            hint="At least 8 characters. It is hashed immediately and never shown again."
+          >
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                id="account-password"
+                type="text"
+                value={form.password}
+                onChange={update('password')}
+                autoComplete="new-password"
+                minLength={8}
+                className="font-mono"
+                placeholder="Set or generate a password"
+                required
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setForm((current) => ({ ...current, password: generatePassword() }))}
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Generate
+              </Button>
+            </div>
+          </Field>
+        </div>
+
+        {error && (
+          <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+            {error}
+          </p>
+        )}
+
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button type="submit" className="flex-1" disabled={busy}>
+            {busy ? <Spinner /> : <UserPlus className="h-4 w-4" aria-hidden="true" />}
+            {busy ? 'Creating…' : 'Create account'}
+          </Button>
+          <Button type="button" variant="secondary" className="flex-1" onClick={close}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
