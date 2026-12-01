@@ -4,7 +4,8 @@ The Hindupur campus platform: a **React 19 + Vite** frontend (premium light/dark
 design, installable PWA) on top of a real **Express + SQLite** backend that
 persists the catalog, faculty, enrollments, serial-numbered certificates with
 verification QR codes, enquiries, notes, the weekly class timetable and the
-three role portals. Applicants can upload
+three role portals. The **entire website is private**: every route opens through
+a campus login gate, and the API refuses site data without a valid session. Applicants can upload
 qualification and ID documents into a private review queue that admissions staff
 verify or reject.
 
@@ -31,7 +32,8 @@ npm run dev:api               # terminal 1 — API + database on :3000
 npm run dev                   # terminal 2 — Vite dev server on :5173 (proxies /api)
 ```
 
-Open <http://localhost:5173>. For a single-origin production-style run:
+Open <http://localhost:5173> and sign in with a demo account below. For a
+single-origin production-style run:
 
 ```bash
 npm start                     # builds the React app, then serves it + /api on :3000
@@ -61,9 +63,9 @@ These accounts are **not created when `NODE_ENV=production`** unless
 | `/` | Hero, live noticeboard, featured programs, outcomes, FAQ, campus CTA |
 | `/courses` | Full catalog with search and category filters |
 | `/courses/:id` | Syllabus, **weekly class timings**, dual fee tracks, seat reservation, syllabus PDF |
-| `/timetable` | Public weekly timetable grouped by programme and morning/evening batch |
-| `/faculty` | Public mentor directory from the database |
-| `/verify` | Public credential registry, serial/ID lookup and QR live view (`?credential=…` or `?serial=…`) |
+| `/timetable` | Weekly timetable grouped by programme and morning/evening batch |
+| `/faculty` | Mentor directory from the database |
+| `/verify` | Credential registry, serial/ID lookup and QR live view (`?credential=…` or `?serial=…`) |
 | `/documents` | Applicant/student document centre: upload ID + qualification files, track verification |
 | `/contact` | Counselling request form + campus details |
 | `/guidance` | 5-question fit check → ranked programs, fee tracks and advisor callback |
@@ -71,12 +73,15 @@ These accounts are **not created when `NODE_ENV=production`** unless
 | `/fee-policy` | Fee & Refund Policy (two fee tracks, instalments, refund tiers, scholarships) |
 | `/privacy` | Privacy & Security notice (data collected, controls, retention, rights) |
 | `/portals` | Portal chooser |
-| `/portal/student` | Sign in (password or OTP) → dashboard, weekly timetable, notes, certificates |
-| `/portal/faculty` | Sign in → teaching timetable, publish notes, batch students, profile |
-| `/portal/admin` | Password + PIN → KPIs, enrollments, **document review**, class timetable, catalog, certificates, enquiries, database |
+| `/portal/student` | Student dashboard: weekly timetable, notes and certificates (role-protected) |
+| `/portal/faculty` | Teaching timetable, publish notes, batch students, profile (role-protected) |
+| `/portal/admin` | KPIs, enrollments, **document review**, class timetable, catalog, certificates, enquiries, database (password + PIN session) |
 
-The three dashboards are protected by role: a signed-in student opening the admin
-portal sees an explanation rather than any administrative data.
+Every route above is behind **`AccessGate`**: visitors first see a full-screen
+campus login (`student`, `faculty` or `admin`), and only the portal matching
+their role opens. The React shell and static assets are public so the login
+screen can load, but there is no public sign-up. A signed-in student opening the
+admin portal sees an explanation rather than any administrative data.
 
 ---
 
@@ -90,10 +95,10 @@ web/                        React frontend (Vite root)
     main.jsx                Providers + BrowserRouter + mount
     App.jsx                 Route table
     index.css               Tailwind v4 theme tokens, dark variant, components
-    components/             Header, Footer, Layout, UI kit, cards, modals, timetable, assistant
+    components/             Header, Footer, Layout, AccessGate, UI kit, cards, modals, timetable, assistant
     context/                Theme, Toast and Auth providers
     lib/                    API client, hooks, formatters, timetable helpers, PDF generators
-    pages/                  Home, Courses, Detail, Guidance, Faculty, Verify, Documents, Contact, Legal…
+    pages/                  Login, Home, Courses, Detail, Guidance, Faculty, Verify, Documents, Contact, Legal…
     pages/portals/          Student, Faculty and Admin workspaces
 manifest.webmanifest        PWA manifest (installable on Android/iOS/desktop)
 icon-192.png, icon-512.png  Install icons (incl. maskable), apple-touch-icon, favicons
@@ -212,7 +217,7 @@ records the programme, batch (`Morning`, `Evening` or `Weekend`), weekday
 (ISO 1 = Monday), start/end time in 24-hour `HH:MM`, lab/room and a class title
 such as *Core concepts* or *Guided lab*. Times are campus IST.
 
-- **Public:** `/timetable` lists every published slot grouped by programme and
+- **Site:** `/timetable` lists every published slot grouped by programme and
   batch, with search and batch filters. Program pages (`/courses/:id`) show the
   same schedule for that course.
 - **Students:** the student portal adds a **Timetable** tab and a *weekly
@@ -220,7 +225,7 @@ such as *Core concepts* or *Guided lab*. Times are campus IST.
 - **Faculty:** mentors see the classes for programs where
   `courses.instructor` matches their name.
 - **Admin:** **Admin → Timetable** adds, edits, publishes/hides and deletes
-  slots. Drafts stay out of every public and portal response until published.
+  slots. Drafts stay out of every site and portal response until published.
 
 The API validates that the end time is after the start time and enforces one
 slot per programme + batch + weekday + start time. Existing demo databases are
@@ -236,7 +241,7 @@ Every issued certificate has two identifiers:
 - a **serial number** from the institute register, allocated sequentially per
   calendar year: `CHARDHO-CERT-2026-000001`, `…-000002`, and so on;
 - a **credential ID** tied to the course prefix, e.g.
-  `CHARDHO-FS-2026-8841`, used by the public registry.
+  `CHARDHO-FS-2026-8841`, used by the campus verification registry.
 
 Both resolve on `/verify`. The registry response includes `serialNumber`,
 `verificationPath` and `qrCodePath`.
@@ -253,6 +258,12 @@ Admins see the serial, a live QR thumbnail and a **PDF** button in
 **Admin → Certificates**. Students see the serial on each credential and the
 downloaded PDF contains the serial, credential ID and a `SCAN TO VERIFY` QR.
 Existing certificates are backfilled with serial numbers once on boot.
+
+Because the whole website is private, scanning a certificate QR opens the
+campus login first and then returns to `/verify?serial=…`. Recruiters need a
+campus-issued account to complete verification. The QR **image** endpoint stays
+open so printed certificates, the PDF generator and `<img>` thumbnails render
+without a bearer token.
 
 ---
 
@@ -289,10 +300,15 @@ tar -czf documents-backup.tgz -C server/data documents
 
 - `web/src/lib/api.js` is the only place that talks to `/api`: it adds the Bearer
   token from `sessionStorage`, times out stalled requests, emits typed
-  `ApiError`s and clears the session on `401`.
+  `ApiError`s and clears the session on `401`, which sends the app back to the
+  login gate.
 - `AuthProvider` restores the session from `GET /api/auth/me` on load and exposes
   `login`, `loginWithOtp`, `requestOtp` and `logout`.
-- Public pages read `GET /api/courses`, `/api/faculty`, `/api/announcements`.
+- `AccessGate` wraps the router, waits for `AuthProvider` to restore the session
+  and renders the login screen until a campus account is signed in. Header and
+  portal sign-out return to the gate.
+- Site pages read `GET /api/courses`, `/api/faculty`, `/api/announcements` after
+  the session is restored.
 - The enrollment modal and contact form post to `/api/enrollments` and
   `/api/contact`; fees are always computed server-side.
 - Verification calls `GET /api/certificates/:id` (credential ID or serial); the
@@ -349,30 +365,51 @@ acceptances are distinguishable from old ones.
 All responses are JSON. Success bodies use `{ "data": ... }` (lists add
 `"meta"`), errors use `{ "error": { "code", "message", "details?" } }`.
 
-### Public
+All routes except the open paths below require
+`Authorization: Bearer <token>`. The login screen itself is served by the React
+shell; the API gate rejects unauthenticated calls with `401 unauthorized`.
+
+### Open before login
 
 | Method | Path | Description |
 | ------ | ---- | ----------- |
-| `GET` | `/api/health` | Liveness + database check |
+| `GET` | `/api/health` | Liveness + database check (uptime monitors) |
+| `POST` | `/api/auth/login` | Password + optional admin PIN |
+| `POST` | `/api/auth/otp/request` | Send a student OTP |
+| `POST` | `/api/auth/otp/verify` | Exchange an OTP for a session |
+| `POST` | `/api/documents/session` | Reopen an applicant document session with `{ reference, phone }` |
+| `GET` | `/api/certificates/:credentialId/qr?format=svg\|png` | QR image embedded by `<img>`/PDF; contains only the verification URL |
+| `GET`/`POST`/`DELETE` | `/api/documents...` | Requires its own enrollment document token or a student session |
+
+### After sign-in (any role)
+
+| Method | Path | Description |
+| ------ | ---- | ----------- |
 | `GET` | `/api` | API index |
 | `GET` | `/api/legal` | Published policy version + links |
 | `GET` | `/api/courses?category=&q=` | Published catalog |
 | `GET` | `/api/courses/:id` | Course detail, including published `timetable[]` |
 | `GET` | `/api/timetable?courseId=&batch=` | Published weekly class slots |
-| `GET` | `/api/faculty` | Public faculty directory |
+| `GET` | `/api/faculty` | Faculty directory |
 | `GET` | `/api/announcements` | Published notices |
 | `POST` | `/api/enrollments` | Reserve a seat (fee computed server-side; requires `acceptTerms: true`) |
 | `POST` | `/api/contact` | Counseling enquiry (requires `consent: true`) |
 | `GET` | `/api/certificates/:credentialId` | Verify by credential ID or serial number |
-| `GET` | `/api/certificates/:credentialId/qr?format=svg\|png` | QR code encoding the public verification URL |
 | `POST` | `/api/certificates/verify` | Verify (body: `{ credentialId }` — ID or serial) |
 | `POST` | `/api/guidance/recommend` | Rank the catalog for a 5-answer profile |
 | `POST` | `/api/guidance/ask` | Automated course-guide reply |
 | `POST` | `/api/guidance/leads` | Store a fit-check plan / callback request |
-| `POST` | `/api/documents/session` | Reopen an applicant document session with `{ reference, phone }` |
 
 ```bash
+# 1) sign in and capture the campus session token
+TOKEN=$(curl -s -X POST localhost:3000/api/auth/login \
+  -H 'content-type: application/json' \
+  -d '{"role":"student","identifier":"student@chardho.com","password":"student123"}' \
+  | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.token')
+
+# 2) every site API now requires that Bearer token
 curl -X POST localhost:3000/api/enrollments \
+  -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' \
   -d '{"courseId":"fs-web","track":"With Placements","studentName":"Ravi Teja","phone":"+91 90123 45678","qualificationLevel":"Diploma","qualificationInstitution":"Sri Sathya Sai Institute","qualificationYear":2024,"acceptTerms":true}'
 ```
@@ -502,7 +539,7 @@ student must be enrolled in the course.
 ## Data model
 
 `users` → `sessions`, `otp_codes`, `enrollments`, `certificates`, `faculty_notes`.
-Public content lives in `courses`, `faculty`, `announcements`; enquiries in
+Catalog content lives in `courses`, `faculty`, `announcements`; enquiries in
 `enquiries`; structured fit-check answers and recommendations in
 `guidance_leads`; weekly recurring classes in `class_sessions`; admission file
 metadata, checksums and review decisions in `student_documents` (one row per
@@ -544,8 +581,12 @@ default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
 - Role-based middleware guards `/api/student`, `/api/faculty`, `/api/admin`;
   students can only read their own records and faculty only their own notes.
 - All writes are validated with Zod and use prepared SQL statements.
+- The whole site is gated: `server/app.js` runs `authenticate` across `/api`
+  after the auth and document routers, so catalog, guidance, verification and
+  portal data all need a valid session. Only health checks, login/OTP, embedded
+  QR images and the independently scoped document flow are open.
 - Rate limits: 600 API requests / 15 min / IP, 12 auth attempts / 15 min,
-  30 public writes / hour, 120 certificate lookups / 15 min. Successful logins
+  30 form writes / hour, 120 certificate lookups / 15 min. Successful logins
   are not counted. Limits are in-memory (per process).
 - Admission files are signature-checked (PDF/JPEG/PNG), capped at 5 MB, written
   with `0600` under `server/data/documents` (git-ignored, outside the web root)

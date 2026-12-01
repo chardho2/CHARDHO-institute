@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronDown,
   Clock,
   GraduationCap,
+  LogOut,
   MapPin,
   Menu,
   Moon,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { cx } from '../lib/format';
 import { useTheme } from '../context/ThemeProvider';
+import { useAuth } from '../context/AuthProvider';
 import { Button } from './ui';
 
 const navLinks = [
@@ -55,6 +57,8 @@ const portals = [
 
 export default function Header() {
   const { theme, toggleTheme } = useTheme();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [portalsOpen, setPortalsOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const portalsRef = useRef(null);
@@ -90,6 +94,13 @@ export default function Header() {
     }
     return undefined;
   }, [mobileOpen]);
+
+  const handleLogout = async () => {
+    await logout();
+    setPortalsOpen(false);
+    setMobileOpen(false);
+    navigate('/', { replace: true });
+  };
 
   const navClass = ({ isActive }) =>
     cx(
@@ -222,6 +233,16 @@ export default function Header() {
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Sign out"
+              title={user ? `Sign out ${user.name}` : 'Sign out'}
+              className="hidden h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:border-rose-300 hover:text-rose-600 sm:flex dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:border-rose-400/40 dark:hover:text-rose-300"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+            </button>
+
             <Button to="/courses" size="sm" className="hidden xl:inline-flex">
               Explore courses
             </Button>
@@ -283,6 +304,23 @@ export default function Header() {
                 );
               })}
             </div>
+          </div>
+          <div className="container-page mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              Signed in
+            </p>
+            <p className="mt-0.5 truncate text-xs font-bold text-slate-800 dark:text-slate-100">
+              {user?.name || 'Campus account'}
+              {user?.role ? ` · ${user.role}` : ''}
+            </p>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-rose-600 transition hover:border-rose-300 dark:border-white/10 dark:bg-white/5 dark:text-rose-300"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              Sign out
+            </button>
           </div>
           <div className="container-page mt-3">
             <Button to="/courses" className="w-full" size="lg">

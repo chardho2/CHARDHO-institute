@@ -1,0 +1,41 @@
+import { LockKeyhole } from 'lucide-react';
+import { useAuth } from '../context/AuthProvider';
+import { Spinner } from './ui';
+import LoginPage from '../pages/LoginPage';
+
+/**
+ * Full-site login gate. Public routes, portals and assets stay behind this
+ * component; until AuthProvider restores a valid session, no page content is
+ * rendered. The API enforces the same rule server-side.
+ */
+export default function AccessGate({ children }) {
+  const { user, ready } = useAuth();
+
+  if (!ready) {
+    return (
+      <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-ink-950 px-6 text-center text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(55% 65% at 30% 10%, rgba(34,211,238,0.22), transparent 60%), radial-gradient(50% 60% at 80% 90%, rgba(245,158,11,0.18), transparent 60%)',
+          }}
+        />
+        <div className="relative flex flex-col items-center gap-4">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20">
+            <LockKeyhole className="h-6 w-6 text-accent-300" aria-hidden="true" />
+          </span>
+          <p className="font-display text-lg font-extrabold tracking-tight">Checking your campus session…</p>
+          <p className="max-w-sm text-xs leading-relaxed text-slate-400">
+            This website is private. You will be asked to sign in if your session has expired.
+          </p>
+          <Spinner className="h-5 w-5 text-accent-300" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) return <LoginPage />;
+  return children;
+}

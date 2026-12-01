@@ -6,6 +6,7 @@ import cors from 'cors';
 import config from './config.js';
 import { get } from './db.js';
 import { globalLimiter } from './middleware/rate-limit.js';
+import { authenticate } from './middleware/auth.js';
 import { apiNotFound, errorHandler } from './middleware/error.js';
 import publicRoutes from './routes/public.js';
 import authRoutes from './routes/auth.js';
@@ -99,6 +100,42 @@ export function createApp() {
   // ------------------------------------------------------------------- API
   app.use('/api', globalLimiter);
 
+  // Health is intentionally unauthenticated so uptime monitors keep working
+  // even when the public website is behind the campus login gate.
+  app.get('/api/health', (_req, res) => {
+    const databaseOk = get('SELECT 1 AS ok')?.ok === 1;
+    res.status(databaseOk ? 200 : 503).json({
+      data: {
+        status: databaseOk ? 'ok' : 'degraded',
+        database: databaseOk ? 'ok' : 'unavailable',
+        uptimeSeconds: Math.round(process.uptime()),
+        version: pkg.version,
+        env: config.nodeEnv,
+      },
+    });
+  });
+
+  // Login and OTP endpoints must be reachable before a session exists.
+  app.use('/api/auth', authRoutes);
+
+  // The document router authenticates every request itself, accepting either a
+  // short-lived enrollment-scoped document token or a signed-in student JWT.
+  // Mounting it before the site gate keeps the private upload flow working.
+  app.use('/api/documents', documentRoutes);
+
+  // Everything else in the API is private. The React bundle and static assets
+  // stay public so the browser can render the login screen, but no catalog,
+  // guidance, verification or portal data is served without a valid session.
+  app.use('/api', (req, res, next) => {
+    // QR images are embedded with <img> tags and printed on certificates, so
+    // they cannot attach an Authorization header. The image itself contains
+    // only the public verification URL.
+    if (req.method === 'GET' && /^\/certificates\/[^/]+\/qr\/?$/.test(req.path)) {
+      return next();
+    }
+    return authenticate(req, res, next);
+  });
+
   app.get('/api', (_req, res) => {
     res.json({
       data: {
@@ -161,25 +198,10 @@ export function createApp() {
     });
   });
 
-  app.get('/api/health', (_req, res) => {
-    const databaseOk = get('SELECT 1 AS ok')?.ok === 1;
-    res.status(databaseOk ? 200 : 503).json({
-      data: {
-        status: databaseOk ? 'ok' : 'degraded',
-        database: databaseOk ? 'ok' : 'unavailable',
-        uptimeSeconds: Math.round(process.uptime()),
-        version: pkg.version,
-        env: config.nodeEnv,
-      },
-    });
-  });
-
-  // Public catalog first: the faculty/student/admin routers apply auth to
-  // every path they own, so they must only receive their own sub-paths.
-  app.use('/api/auth', authRoutes);
+  // Authenticated routers. The catalog/guidance/public routers still run after
+  // the login gate, then role-scoped routers apply their own RBAC checks.
   app.use('/api/guidance', guidanceRoutes);
   app.use('/api', publicRoutes);
-  app.use('/api/documents', documentRoutes);
   app.use('/api/student', studentRoutes);
   app.use('/api/faculty', facultyRoutes);
   app.use('/api/admin', adminRoutes);

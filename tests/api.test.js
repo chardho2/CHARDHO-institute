@@ -18,6 +18,20 @@ before(async () => {
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  // The whole site is private, so every non-auth request needs a session.
+  const gateLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      role: 'student',
+      identifier: DEMO_ACCOUNTS.student.email,
+      password: DEMO_ACCOUNTS.student.password,
+    }),
+  });
+  const gatePayload = await gateLogin.json();
+  assert.equal(gateLogin.status, 200, JSON.stringify(gatePayload));
+  state.siteToken = gatePayload.data.token;
 });
 
 after(() => {
@@ -29,7 +43,9 @@ after(() => {
 async function api(path, { method = 'GET', body, token, raw = false } = {}) {
   const headers = {};
   if (body !== undefined) headers['content-type'] = 'application/json';
-  if (token) headers.authorization = `Bearer ${token}`;
+  const publicAuthPath = path.startsWith('/api/auth/') || path === '/api/health';
+  const sessionToken = token === undefined && !publicAuthPath ? state.siteToken : token;
+  if (sessionToken) headers.authorization = `Bearer ${sessionToken}`;
   const response = await fetch(`${baseUrl}${path}`, {
     method,
     headers,
@@ -95,6 +111,30 @@ test('health endpoint reports a working database', async () => {
   assert.equal(res.status, 200);
   assert.equal(res.body.data.status, 'ok');
   assert.equal(res.body.data.database, 'ok');
+});
+
+test('the API refuses site data until a campus session exists', async () => {
+  for (const path of [
+    '/api/courses',
+    '/api/legal',
+    '/api/timetable',
+    '/api/faculty',
+    '/api/announcements',
+    '/api/certificates/CHARDHO-FS-2026-8841',
+  ]) {
+    const locked = await api(path, { token: null });
+    assert.equal(locked.status, 401, `${path} must require login`);
+    assert.equal(locked.body.error.code, 'unauthorized');
+  }
+
+  // Login, health checks and printable QR images must keep working pre-auth.
+  const health = await fetch(`${baseUrl}/api/health`);
+  assert.equal(health.status, 200);
+  const qr = await fetch(`${baseUrl}/api/certificates/CHARDHO-FS-2026-8841/qr`);
+  assert.equal(qr.status, 200);
+  assert.match(qr.headers.get('content-type') || '', /image\/svg\+xml/);
+  const loginPage = await fetch(`${baseUrl}/portal/admin`, { headers: { accept: 'text/html' } });
+  assert.equal(loginPage.status, 200, 'the shell must load so React can render the login gate');
 });
 
 test('API index lists resources', async () => {
@@ -871,7 +911,7 @@ test('applicants open a scoped document session and see the required checklist',
   });
   assert.equal(wrongPhone.status, 404);
 
-  const anonymous = await api('/api/documents');
+  const anonymous = await api('/api/documents', { token: null });
   assert.equal(anonymous.status, 401);
 
   const student = await api('/api/documents', { token: state.studentToken });
@@ -1164,8 +1204,10 @@ test('the React app and its assets are served by the API server', async () => {
     assert.match(await response.text(), /<div id="root"/);
   }
 
-  // API 404s stay JSON, never the SPA shell.
-  const missing = await fetch(`${baseUrl}/api/definitely-not-a-route`);
+  // API 404s stay JSON, never the SPA shell — but only after authentication.
+  const anonymousMissing = await fetch(`${baseUrl}/api/definitely-not-a-route`);
+  assert.equal(anonymousMissing.status, 401);
+  const missing = await api('/api/definitely-not-a-route');
   assert.equal(missing.status, 404);
-  assert.equal((await missing.json()).error.code, 'not_found');
+  assert.equal(missing.body.error.code, 'not_found');
 });

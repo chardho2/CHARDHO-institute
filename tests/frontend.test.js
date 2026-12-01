@@ -28,6 +28,7 @@ const pages = {
   Timetable: read('web/src/pages/TimetablePage.jsx'),
   Contact: read('web/src/pages/ContactPage.jsx'),
   Legal: read('web/src/pages/LegalPage.jsx'),
+  Login: read('web/src/pages/LoginPage.jsx'),
   Student: read('web/src/pages/portals/StudentPortal.jsx'),
   FacultyPortal: read('web/src/pages/portals/FacultyPortal.jsx'),
   Admin: read('web/src/pages/portals/AdminPortal.jsx'),
@@ -258,6 +259,42 @@ test('certificate PDFs carry serial numbers and printable verification QR codes'
   assert.match(pages.Student, /qrCodePath/);
   assert.match(pages.Student, /Verification QR for serial/);
   assert.match(pages.Student, /Verify QR/);
+});
+
+test('the whole website is behind a campus login gate', () => {
+  const gate = read('web/src/components/AccessGate.jsx');
+  const login = pages.Login;
+  const header = read('web/src/components/Header.jsx');
+  const serverApp = read('server/app.js');
+
+  assert.match(app, /<AccessGate>/, 'every route is wrapped in the access gate');
+  assert.match(app, /<\/AccessGate>/);
+  assert.match(gate, /useAuth\(\)/);
+  assert.match(gate, /!ready/);
+  assert.match(gate, /!user/);
+  assert.match(gate, /<LoginPage \/>/, 'unauthenticated visitors see only the login screen');
+  assert.match(gate, /Checking your campus session/);
+
+  assert.match(login, /Sign in to open the website/);
+  assert.match(login, /id: 'student'/);
+  assert.match(login, /id: 'faculty'/);
+  assert.match(login, /id: 'admin'/);
+  assert.match(login, /Campus PIN/);
+  assert.match(login, /loginWithOtp/);
+  assert.match(login, /destinationFor/);
+  assert.match(login, /no public sign-up/i);
+  assert.match(login, /admissions@chardho\.com/);
+  assert.match(login, /useLocation\(\)/, 'deep links return after sign-in');
+
+  assert.match(header, /aria-label="Sign out"/);
+  assert.match(header, /handleLogout/);
+
+  assert.match(serverApp, /app\.use\('\/api\/auth', authRoutes\)/);
+  assert.match(serverApp, /app\.use\('\/api\/documents', documentRoutes\)/);
+  assert.match(serverApp, /app\.use\('\/api', \(req, res, next\) =>/);
+  assert.match(serverApp, /return authenticate\(req, res, next\)/);
+  assert.match(serverApp, /certificates\\\/\[\^\/\]\+\\\/qr/);
+  assert.match(serverApp, /app\.get\('\/api\/health'/);
 });
 
 test('accessibility and touch ergonomics are built in', () => {
