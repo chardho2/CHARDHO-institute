@@ -62,7 +62,14 @@ export function createApp() {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     // Authenticated API responses must never be cached by a shared proxy.
-    if (req.headers.authorization || readSessionCookie(req)) res.setHeader('Cache-Control', 'no-store');
+    // Keep static assets cacheable even though the browser sends the session
+    // cookie with every same-origin request.
+    if (
+      req.originalUrl.startsWith('/api') &&
+      (req.headers.authorization || readSessionCookie(req))
+    ) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
     next();
   });
 

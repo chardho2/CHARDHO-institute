@@ -1712,7 +1712,11 @@ test('the React app and its assets are served by the API server', async () => {
   assert.match(html, /src="\/assets\/[^"]+\.js"/, 'the Vite bundle is referenced');
 
   const scriptPath = html.match(/src="(\/assets\/[^"]+\.js)"/)[1];
-  const script = await fetch(baseUrl + scriptPath);
+  // The browser sends the session cookie with asset requests too; that must not
+  // turn immutable bundles into no-store downloads.
+  const script = await fetch(baseUrl + scriptPath, {
+    headers: { cookie: 'chardho_session=probe' },
+  });
   assert.equal(script.status, 200);
   assert.match(script.headers.get('content-type') || '', /javascript/);
   assert.match(script.headers.get('cache-control') || '', /immutable/, 'hashed bundles cache aggressively');
