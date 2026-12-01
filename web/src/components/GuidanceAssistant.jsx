@@ -15,6 +15,7 @@ import {
 import { api } from '../lib/api';
 import { cx, money } from '../lib/format';
 import { useSpeechRecognition, useSpeechSynthesis } from '../lib/voice';
+import { matchVoiceCommand } from '../lib/voiceCommands';
 import { Spinner } from './ui';
 
 const VOICE_AUTO_KEY = 'chardho.voice.auto';
@@ -45,9 +46,15 @@ export default function GuidanceAssistant() {
     }
   });
   const [voiceNotice, setVoiceNotice] = useState(null);
+  const [voiceIntro, setVoiceIntro] = useState(false);
   const listRef = useRef(null);
   const inputRef = useRef(null);
   const skipAutoFocusRef = useRef(false);
+  const voiceStartRef = useRef(null);
+  const openRef = useRef(open);
+  const promptedRef = useRef(false);
+  const commandTimerRef = useRef(null);
+  openRef.current = open;
 
   const speech = useSpeechSynthesis();
   const voice = useSpeechRecognition({
@@ -70,8 +77,44 @@ export default function GuidanceAssistant() {
     voice.stop();
     speech.stop();
     setVoiceNotice(null);
+    setVoiceIntro(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useEffect(() => () => {
+    if (commandTimerRef.current) window.clearTimeout(commandTimerRef.current);
+  }, []);
+
+  // Open the guide once per browser session on the home page, with a one-tap
+  // voice prompt. Browsers require a tap before the microphone can start, so
+  // this never records on its own.
+  useEffect(() => {
+    if (!voice.supported || promptedRef.current) return undefined;
+    let alreadyPrompted = false;
+    try {
+      alreadyPrompted = window.sessionStorage.getItem('chardho.voice.prompted') === '1';
+    } catch {
+      /* private mode */
+    }
+    const searchParams = new URLSearchParams(window.location.search);
+    const forced = searchParams.get('voice') === '1';
+    if (alreadyPrompted && !forced) return undefined;
+    if (window.location.pathname !== '/' && !forced) return undefined;
+
+    const timer = window.setTimeout(() => {
+      if (openRef.current) return;
+      promptedRef.current = true;
+      try {
+        window.sessionStorage.setItem('chardho.voice.prompted', '1');
+      } catch {
+        /* private mode */
+      }
+      skipAutoFocusRef.current = true;
+      setVoiceIntro(true);
+      setOpen(true);
+    }, forced ? 350 : 1100);
+    return () => window.clearTimeout(timer);
+  }, [voice.supported]);
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
@@ -90,7 +133,8 @@ export default function GuidanceAssistant() {
     if (!open) return undefined;
     if (skipAutoFocusRef.current) {
       skipAutoFocusRef.current = false;
-      return undefined;
+      const timer = setTimeout(() => voiceStartRef.current?.focus(), 80);
+      return () => clearTimeout(timer);
     }
     const timer = setTimeout(() => inputRef.current?.focus(), 80);
     return () => clearTimeout(timer);
@@ -106,10 +150,32 @@ export default function GuidanceAssistant() {
     if (!text || busy) return;
     setVoiceNotice(null);
     voice.clearError();
+    setVoiceIntro(false);
+    if (commandTimerRef.current) window.clearTimeout(commandTimerRef.current);
     const userMessage = { id: `u-${Date.now()}`, role: 'user', text };
     setMessages((current) => [...current, userMessage]);
     setInput('');
     setChips([]);
+
+    const command = matchVoiceCommand(text);
+    if (command) {
+      voice.stop();
+      setSuggestions([]);
+      setMessages((current) => [
+        ...current,
+        { id: `a-${Date.now()}`, role: 'assistant', text: command.reply },
+      ]);
+      if (command.type === 'stop') {
+        speech.stop();
+        return;
+      }
+      commandTimerRef.current = window.setTimeout(() => {
+        setOpen(false);
+        navigate(command.path);
+      }, 850);
+      return;
+    }
+
     setBusy(true);
     try {
       const payload = await api.post('/api/guidance/ask', { message: text });
@@ -169,8 +235,14 @@ export default function GuidanceAssistant() {
   const openVoice = () => {
     setVoiceNotice(null);
     voice.clearError();
+    setVoiceIntro(false);
     skipAutoFocusRef.current = true;
     setOpen(true);
+    voice.start();
+  };
+
+  const startIntroVoice = () => {
+    setVoiceIntro(false);
     voice.start();
   };
 
@@ -263,6 +335,39 @@ export default function GuidanceAssistant() {
           </div>
 
           <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4 dark:bg-ink-950/60" aria-live="polite">
+            {voiceIntro && (
+              <div className="rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-50 to-accent-50 p-3 dark:border-brand-500/30 dark:from-brand-500/10 dark:to-accent-500/10">
+                <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-brand-800 dark:text-accent-300">
+                  <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                  Voice command is ready
+                </p>
+                <p className="mt-1 text-[10px] leading-relaxed text-slate-600 dark:text-slate-300">
+                  Tap once, then say “Open courses”, “Start the fit check” or ask “Which course is best?”
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <button
+                    ref={voiceStartRef}
+                    type="button"
+                    onClick={startIntroVoice}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-2.5 py-1.5 text-[10px] font-extrabold text-white transition hover:bg-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                  >
+                    <Mic className="h-3 w-3" aria-hidden="true" />
+                    Start voice
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVoiceIntro(false);
+                      setTimeout(() => inputRef.current?.focus(), 0);
+                    }}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-300"
+                  >
+                    Type instead
+                  </button>
+                </div>
+              </div>
+            )}
+
             {messages.map((message) => (
               <div key={message.id} className={message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
                 <div

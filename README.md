@@ -179,12 +179,25 @@ opens from a **Voice** pill on every page. It uses only browser-native APIs —
 `SpeechRecognition` / `webkitSpeechRecognition` for input and
 `speechSynthesis` for output — so there is no extra service, key or dependency:
 
+- **Opens with the website** — on the home page the guide opens once per browser
+  session with a **Voice command is ready** prompt. Browsers forbid recording
+  without a gesture, so it never starts the microphone by itself: tap **Start
+  voice** (or the microphone). `?voice=1` forces the prompt on any page for
+  demos and kiosks.
 - **Speak a question** — tap the microphone, speak, and the final transcript is
   sent as a normal `/api/guidance/ask` question. Interim words appear live.
+- **Voice commands** — short spoken directions navigate the site:
+  “open courses”, “start the fit check”, “show the fee policy”, “contact the
+  campus”, “verify a certificate”, “open the student portal”, “open privacy”,
+  “go home” or “stop”. Anything else — including “which course is best?”,
+  “fees and duration” and placement questions — stays a question for the guide.
+  `web/src/lib/voiceCommands.js` is the exported command matcher and is covered
+  by unit tests.
 - **Listen to replies** — the speaker toggle in the guide header reads every new
   reply aloud; each assistant bubble also has its own **Listen** button.
 - **Preferences** — the spoken-replies setting is remembered in `localStorage`
-  (`chardho.voice.auto`).
+  (`chardho.voice.auto`). Installed PWAs get a **Voice guide** shortcut that opens
+  `/?voice=1`.
 - **Graceful fallback** — unsupported browsers simply keep the text box; blocked
   microphones show a plain-language message with the campus phone number still
   available.

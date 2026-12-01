@@ -782,7 +782,7 @@ test('the React app and its assets are served by the API server', async () => {
   const manifestJson = await manifest.json();
   assert.equal(manifestJson.display, 'standalone');
   for (const shortcut of manifestJson.shortcuts) {
-    assert.match(shortcut.url, /^\/(courses|guidance|verify|portal\/student)$/);
+    assert.match(shortcut.url, /^\/(courses|guidance|verify|portal\/student)?(\?voice=1)?$/);
   }
 
   // Client-side routes must return the shell, not a 404.

@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { matchVoiceCommand } from '../web/src/lib/voiceCommands.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const has = (path) => existsSync(new URL(`../${path}`, import.meta.url));
@@ -258,6 +259,42 @@ test('voice assistance is available from every page with safe fallbacks', () => 
   assert.match(read('README.md'), /## Voice assistance/);
 });
 
+test('voice commands navigate the site without hijacking real questions', () => {
+  const cases = [
+    ['Open courses', '/courses'],
+    ['show the course list page', '/courses'],
+    ['start the fit check', '/guidance'],
+    ['go to contact', '/contact'],
+    ['verify certificate', '/verify'],
+    ['open the student portal', '/portal/student'],
+    ['show the fee policy', '/fee-policy'],
+    ['open terms and conditions', '/terms'],
+    ['show privacy policy', '/privacy'],
+    ['go home', '/'],
+  ];
+  for (const [phrase, path] of cases) {
+    const command = matchVoiceCommand(phrase);
+    assert.equal(command?.type, 'navigate', `${phrase} should navigate`);
+    assert.equal(command.path, path, phrase);
+    assert.ok(command.reply.includes('Opening'), 'commands reply before navigating');
+  }
+
+  assert.equal(matchVoiceCommand('Which course is best right now?'), null);
+  assert.equal(matchVoiceCommand('Fees and duration'), null);
+  assert.equal(matchVoiceCommand('Do you offer placements?'), null);
+  assert.equal(matchVoiceCommand(''), null);
+  assert.equal(matchVoiceCommand('stop').type, 'stop');
+
+  const assistant = read('web/src/components/GuidanceAssistant.jsx');
+  assert.match(assistant, /matchVoiceCommand/);
+  assert.match(assistant, /chardho\.voice\.prompted/, 'the guide auto-opens once per session');
+  assert.match(assistant, /window\.location\.pathname !== '\/'/);
+  assert.match(assistant, /searchParams\.get\('voice'\) === '1'/, '?voice=1 forces the prompt');
+  assert.match(assistant, /Voice command is ready/);
+  assert.match(assistant, /Start voice/);
+  assert.match(assistant, /navigate\(command\.path\)/);
+});
+
 test('the installable PWA points at correct icons and React routes', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, '/');
@@ -274,7 +311,7 @@ test('the installable PWA points at correct icons and React routes', () => {
   assert.ok(manifest.icons.some((icon) => icon.purpose === 'maskable'));
 
   for (const shortcut of manifest.shortcuts || []) {
-    assert.match(shortcut.url, /^\/(courses|guidance|verify|portal\/student)$/, `stale shortcut: ${shortcut.url}`);
+    assert.match(shortcut.url, /^\/(courses|guidance|verify|portal\/student)?(\?voice=1)?$/, `stale shortcut: ${shortcut.url}`);
   }
   assert.deepEqual(pngSize('favicon-32.png'), { width: 32, height: 32 });
   assert.deepEqual(pngSize('apple-touch-icon.png'), { width: 180, height: 180 });
