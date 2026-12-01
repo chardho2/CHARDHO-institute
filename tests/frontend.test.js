@@ -255,6 +255,9 @@ test('certificate PDFs carry serial numbers and printable verification QR codes'
   assert.match(pages.Admin, /serialNumber/);
   assert.match(pages.Admin, /qrCodePath/);
   assert.match(pages.Student, /serialNumber/);
+  assert.match(pages.Student, /qrCodePath/);
+  assert.match(pages.Student, /Verification QR for serial/);
+  assert.match(pages.Student, /Verify QR/);
 });
 
 test('accessibility and touch ergonomics are built in', () => {

@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, API_BASE } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { downloadCertificate } from '../../lib/pdf';
 import { formatDate, money } from '../../lib/format';
@@ -363,18 +363,36 @@ function StudentDashboard({ user }) {
             {certificates.map((certificate) => (
               <article key={certificate.credentialId} className="card space-y-4 p-5">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                       Credential
                     </p>
-                    <p className="mt-1 font-mono text-xs font-extrabold text-slate-900 dark:text-white">
+                    <p className="mt-1 break-all font-mono text-xs font-extrabold text-slate-900 dark:text-white">
                       {certificate.credentialId}
                     </p>
-                    <p className="mt-0.5 font-mono text-[10px] font-bold text-gold-700 dark:text-gold-300">
+                    <p className="mt-0.5 break-all font-mono text-[10px] font-bold text-gold-700 dark:text-gold-300">
                       Serial {certificate.serialNumber || 'pending'}
                     </p>
                   </div>
-                  <Badge tone={certificate.status === 'active' ? 'success' : 'danger'}>{certificate.status}</Badge>
+                  <div className="flex shrink-0 flex-col items-end gap-2">
+                    <Badge tone={certificate.status === 'active' ? 'success' : 'danger'}>{certificate.status}</Badge>
+                    {certificate.qrCodePath && (
+                      <Link
+                        to={certificate.verificationPath || `/verify?credential=${encodeURIComponent(certificate.credentialId)}`}
+                        title="Scan or open the public verification record"
+                        className="rounded-xl border border-slate-200 bg-white p-1 transition hover:ring-2 hover:ring-brand-400/60 dark:border-white/15"
+                      >
+                        <img
+                          src={`${API_BASE}${certificate.qrCodePath}?format=svg`}
+                          alt={`Verification QR for serial ${certificate.serialNumber || certificate.credentialId}`}
+                          width="56"
+                          height="56"
+                          loading="lazy"
+                          className="h-14 w-14 rounded-lg"
+                        />
+                      </Link>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
@@ -393,8 +411,12 @@ function StudentDashboard({ user }) {
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                     Copy ID
                   </Button>
-                  <Button to={`/verify?credential=${encodeURIComponent(certificate.credentialId)}`} size="sm" variant="ghost">
-                    Verify
+                  <Button
+                    to={certificate.verificationPath || `/verify?credential=${encodeURIComponent(certificate.credentialId)}`}
+                    size="sm"
+                    variant="ghost"
+                  >
+                    Verify QR
                   </Button>
                 </div>
               </article>
