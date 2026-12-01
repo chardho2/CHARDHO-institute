@@ -24,6 +24,7 @@ const navLinks = [
   { to: '/courses', label: 'Courses & Fees' },
   { to: '/guidance', label: 'Guidance' },
   { to: '/faculty', label: 'Faculty' },
+  { to: '/timetable', label: 'Timetable' },
   { to: '/verify', label: 'Verify Certificate' },
   { to: '/contact', label: 'Contact' },
 ];

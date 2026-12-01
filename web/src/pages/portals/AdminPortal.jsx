@@ -3,12 +3,15 @@ import {
   Archive,
   Award,
   BadgeCheck,
+  CalendarDays,
   Check,
   CircleDollarSign,
+  Clock3,
   Database,
   Download,
   FileCheck2,
   Inbox,
+  MapPin,
   MessageCircle,
   Phone,
   Plus,
@@ -22,6 +25,7 @@ import {
 import { api, getToken } from '../../lib/api';
 import { useApi, useDebounced } from '../../lib/hooks';
 import { formatDate, formatDateTime, money } from '../../lib/format';
+import { BATCHES, DAYS, dayLabel, formatTime } from '../../lib/timetable';
 import { useAuth } from '../../context/AuthProvider';
 import { useToast } from '../../context/ToastProvider';
 import PortalLogin from '../../components/PortalLogin';
@@ -43,6 +47,16 @@ import { cx } from '../../lib/format';
 const statuses = ['All', 'pending', 'verified', 'cancelled'];
 const guidanceStatuses = ['All', 'new', 'contacted', 'closed'];
 const documentStatuses = ['All', 'pending', 'verified', 'rejected'];
+const EMPTY_SLOT = {
+  courseId: '',
+  batch: 'Morning',
+  dayOfWeek: '1',
+  startTime: '07:00',
+  endTime: '09:00',
+  room: 'Lab 1',
+  title: 'Core concepts',
+  isPublished: true,
+};
 const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
 
 function formatBytes(bytes) {
@@ -118,6 +132,10 @@ function AdminDashboard({ user }) {
   const [reviewAction, setReviewAction] = useState(null);
   const [reviewNotes, setReviewNotes] = useState('');
   const [reviewBusy, setReviewBusy] = useState(false);
+  const [slotForm, setSlotForm] = useState(EMPTY_SLOT);
+  const [slotError, setSlotError] = useState(null);
+  const [slotBusy, setSlotBusy] = useState(false);
+  const [timetableCourse, setTimetableCourse] = useState('all');
   const [busy, setBusy] = useState(null);
 
   const summary = useApi('/api/admin/summary', { refreshKey });
@@ -127,6 +145,7 @@ function AdminDashboard({ user }) {
   const enquiries = useApi('/api/admin/enquiries?limit=100', { refreshKey });
   const guidance = useApi('/api/admin/guidance?limit=100', { refreshKey });
   const documents = useApi('/api/admin/documents?limit=100', { refreshKey });
+  const timetable = useApi('/api/admin/timetable?limit=100', { refreshKey });
   const database = useApi('/api/admin/database', { refreshKey });
 
   const refreshAll = () => setRefreshKey((value) => value + 1);
@@ -166,6 +185,10 @@ function AdminDashboard({ user }) {
       ].filter(Boolean).some((value) => String(value).toLowerCase().includes(needle)));
   }, [documentRows, documentFilter, debouncedDocumentSearch]);
   const pendingDocumentCount = documents.meta?.counts?.pending ?? 0;
+  const timetableRows = timetable.data || [];
+  const visibleTimetable = timetableCourse === 'all'
+    ? timetableRows
+    : timetableRows.filter((row) => row.courseId === timetableCourse);
   const stats = summary.data;
 
   const updateEnrollment = async (row, status) => {
@@ -301,10 +324,71 @@ function AdminDashboard({ user }) {
     }
   };
 
+  const createSlot = async (event) => {
+    event.preventDefault();
+    setSlotError(null);
+    if (!slotForm.courseId) {
+      setSlotError('Choose the programme for this class.');
+      return;
+    }
+    if (slotForm.endTime <= slotForm.startTime) {
+      setSlotError('End time must be after start time.');
+      return;
+    }
+    setSlotBusy(true);
+    try {
+      const payload = await api.post('/api/admin/timetable', {
+        courseId: slotForm.courseId,
+        batch: slotForm.batch,
+        dayOfWeek: Number(slotForm.dayOfWeek),
+        startTime: slotForm.startTime,
+        endTime: slotForm.endTime,
+        room: slotForm.room.trim(),
+        title: slotForm.title.trim(),
+        isPublished: slotForm.isPublished,
+      });
+      push(payload.message || 'Class added to the timetable.', 'success');
+      setSlotForm((current) => ({ ...EMPTY_SLOT, courseId: current.courseId }));
+      refreshAll();
+    } catch (error) {
+      setSlotError(error.message);
+    } finally {
+      setSlotBusy(false);
+    }
+  };
+
+  const toggleSlot = async (slot) => {
+    setBusy(`slot:${slot.id}`);
+    try {
+      await api.patch(`/api/admin/timetable/${slot.id}`, { isPublished: !slot.isPublished });
+      push(`Class ${slot.isPublished ? 'hidden' : 'published'}.`, 'success');
+      refreshAll();
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deleteSlot = async (slot) => {
+    if (!window.confirm(`Delete ${slot.title} on ${dayLabel(slot.dayOfWeek)} at ${formatTime(slot.startTime)}?`)) return;
+    setBusy(`slot:${slot.id}`);
+    try {
+      await api.del(`/api/admin/timetable/${slot.id}`);
+      push('Class removed from the timetable.', 'success');
+      refreshAll();
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const tabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'enrollments', label: 'Enrollments', count: enrollmentRows.length },
     { id: 'documents', label: 'Documents', count: pendingDocumentCount },
+    { id: 'timetable', label: 'Timetable', count: timetableRows.length },
     { id: 'guidance', label: 'Guidance', count: guidanceRows.length },
     { id: 'catalog', label: 'Catalog', count: courseRows.length },
     { id: 'certificates', label: 'Certificates', count: certificateRows.length },
@@ -401,6 +485,10 @@ function AdminDashboard({ user }) {
                 <Button variant="ghost" className="w-full" size="sm" onClick={() => setTab('documents')}>
                   <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
                   Review documents {pendingDocumentCount > 0 ? `(${pendingDocumentCount})` : ''}
+                </Button>
+                <Button variant="ghost" className="w-full" size="sm" onClick={() => setTab('timetable')}>
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                  Manage class timetable
                 </Button>
                 <Button variant="ghost" className="w-full" size="sm" onClick={() => setTab('guidance')}>
                   <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -678,6 +766,230 @@ function AdminDashboard({ user }) {
               </div>
             </article>
           ))}
+        </section>
+      )}
+
+      {tab === 'timetable' && (
+        <section className="space-y-4">
+          <div>
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+              Weekly class timetable
+            </h2>
+            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              Add recurring slots per programme and batch. Published classes appear on the public
+              timetable, course page and student/faculty portals. Times are IST.
+            </p>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-[22rem_1fr]">
+            <form onSubmit={createSlot} className="card h-fit space-y-3 p-5">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="h-4 w-4 text-brand-600 dark:text-accent-400" aria-hidden="true" />
+                <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                  Add a weekly class
+                </h3>
+              </div>
+
+              <Field label="Programme" htmlFor="slot-course">
+                <Select
+                  id="slot-course"
+                  value={slotForm.courseId}
+                  onChange={(event) => setSlotForm((current) => ({ ...current, courseId: event.target.value }))}
+                  required
+                >
+                  <option value="">Select programme</option>
+                  {courseRows.filter((course) => course.isPublished).map((course) => (
+                    <option key={course.id} value={course.id}>{course.title}</option>
+                  ))}
+                </Select>
+              </Field>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Batch" htmlFor="slot-batch">
+                  <Select
+                    id="slot-batch"
+                    value={slotForm.batch}
+                    onChange={(event) => setSlotForm((current) => ({ ...current, batch: event.target.value }))}
+                  >
+                    {BATCHES.map((batch) => <option key={batch} value={batch}>{batch}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Day" htmlFor="slot-day">
+                  <Select
+                    id="slot-day"
+                    value={slotForm.dayOfWeek}
+                    onChange={(event) => setSlotForm((current) => ({ ...current, dayOfWeek: event.target.value }))}
+                  >
+                    {DAYS.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}
+                  </Select>
+                </Field>
+              </div>
+
+              <Field label="Class title" htmlFor="slot-title">
+                <Input
+                  id="slot-title"
+                  value={slotForm.title}
+                  onChange={(event) => setSlotForm((current) => ({ ...current, title: event.target.value }))}
+                  placeholder="Core concepts / Guided lab"
+                  maxLength={120}
+                  required
+                />
+              </Field>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Starts" htmlFor="slot-start">
+                  <Input
+                    id="slot-start"
+                    type="time"
+                    value={slotForm.startTime}
+                    onChange={(event) => setSlotForm((current) => ({ ...current, startTime: event.target.value }))}
+                    required
+                  />
+                </Field>
+                <Field label="Ends" htmlFor="slot-end">
+                  <Input
+                    id="slot-end"
+                    type="time"
+                    value={slotForm.endTime}
+                    onChange={(event) => setSlotForm((current) => ({ ...current, endTime: event.target.value }))}
+                    required
+                  />
+                </Field>
+              </div>
+
+              <Field label="Lab / room" htmlFor="slot-room">
+                <Input
+                  id="slot-room"
+                  value={slotForm.room}
+                  onChange={(event) => setSlotForm((current) => ({ ...current, room: event.target.value }))}
+                  placeholder="Lab 1"
+                  maxLength={60}
+                  required
+                />
+              </Field>
+
+              <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={slotForm.isPublished}
+                  onChange={(event) => setSlotForm((current) => ({ ...current, isPublished: event.target.checked }))}
+                  className="h-4 w-4 rounded border-slate-300 accent-brand-600"
+                />
+                Publish immediately
+              </label>
+
+              {slotError && (
+                <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                  {slotError}
+                </p>
+              )}
+
+              <Button type="submit" className="w-full" disabled={slotBusy}>
+                {slotBusy ? <Spinner /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+                {slotBusy ? 'Adding…' : 'Add class'}
+              </Button>
+            </form>
+
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  {visibleTimetable.length} class{visibleTimetable.length === 1 ? '' : 'es'} shown
+                </p>
+                <Select
+                  aria-label="Filter timetable by programme"
+                  value={timetableCourse}
+                  onChange={(event) => setTimetableCourse(event.target.value)}
+                  className="sm:w-72"
+                >
+                  <option value="all">All programmes</option>
+                  {courseRows.map((course) => (
+                    <option key={course.id} value={course.id}>{course.title}</option>
+                  ))}
+                </Select>
+              </div>
+
+              {timetable.loading && (
+                <div className="space-y-2">
+                  {Array.from({ length: 4 }).map((_, index) => (
+                    <div key={index} className="skeleton h-24" />
+                  ))}
+                </div>
+              )}
+
+              {timetable.error && (
+                <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                  {timetable.error.message}
+                </p>
+              )}
+
+              {!timetable.loading && visibleTimetable.length === 0 && (
+                <div className="card p-5">
+                  <EmptyState
+                    icon={CalendarDays}
+                    title="No classes for this view"
+                    description="Add a weekly slot on the left, or choose another programme."
+                  />
+                </div>
+              )}
+
+              <div className="space-y-2">
+                {visibleTimetable.map((slot) => (
+                  <article
+                    key={slot.id}
+                    className={`flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                      slot.isPublished
+                        ? 'border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.03]'
+                        : 'border-dashed border-amber-400/50 bg-amber-500/[0.04]'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-start gap-3">
+                      <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-500/10 text-brand-700 dark:text-accent-300">
+                        <span className="text-[9px] font-extrabold uppercase">{dayLabel(slot.dayOfWeek, true)}</span>
+                        <span className="text-[10px] font-black">{formatTime(slot.startTime).replace(' ', '')}</span>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-xs font-extrabold text-slate-900 dark:text-white">{slot.title}</p>
+                          <Badge tone={slot.batch === 'Morning' ? 'gold' : slot.batch === 'Evening' ? 'brand' : 'accent'}>
+                            {slot.batch}
+                          </Badge>
+                          {!slot.isPublished && <Badge tone="gold">Draft</Badge>}
+                        </div>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {slot.courseTitle} · {formatTime(slot.startTime)} – {formatTime(slot.endTime)}
+                        </p>
+                        <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-slate-400">
+                          <MapPin className="h-3 w-3" aria-hidden="true" /> {slot.room}
+                          <span className="mx-1">·</span>
+                          <Clock3 className="h-3 w-3" aria-hidden="true" /> IST
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-1.5">
+                      <Button
+                        size="sm"
+                        variant={slot.isPublished ? 'ghost' : 'success'}
+                        onClick={() => toggleSlot(slot)}
+                        disabled={busy === `slot:${slot.id}`}
+                      >
+                        {busy === `slot:${slot.id}` ? <Spinner /> : slot.isPublished ? <X className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+                        {slot.isPublished ? 'Hide' : 'Publish'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => deleteSlot(slot)}
+                        disabled={busy === `slot:${slot.id}`}
+                        className="text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </Button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          </div>
         </section>
       )}
 

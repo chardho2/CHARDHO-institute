@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, FileText, Send, Trash2, Users } from 'lucide-react';
+import { BookOpen, CalendarDays, FileText, Send, Trash2, Users } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { formatDate } from '../../lib/format';
@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthProvider';
 import { useToast } from '../../context/ToastProvider';
 import PortalLogin from '../../components/PortalLogin';
 import PortalShell from '../../components/PortalShell';
+import TimetableWeek from '../../components/TimetableWeek';
 import {
   Badge,
   Button,
@@ -30,11 +31,13 @@ function FacultyDashboard({ user }) {
   const summary = useApi('/api/faculty/summary');
   const notes = useApi('/api/faculty/notes');
   const students = useApi('/api/faculty/students');
+  const timetable = useApi('/api/faculty/timetable');
 
   const courses = profile.data?.courses || [];
   const directory = profile.data?.directory;
   const noteList = notes.data || [];
   const studentRows = students.data || [];
+  const timetableRows = timetable.data || [];
 
   const publish = async (event) => {
     event.preventDefault();
@@ -74,6 +77,7 @@ function FacultyDashboard({ user }) {
 
   const tabs = [
     { id: 'overview', label: 'Overview' },
+    { id: 'timetable', label: 'My timetable', count: timetableRows.length },
     { id: 'notes', label: 'My notes', count: noteList.length },
     { id: 'students', label: 'Batch students', count: studentRows.length },
     { id: 'profile', label: 'Profile' },
@@ -107,8 +111,9 @@ function FacultyDashboard({ user }) {
 
       {!summary.loading && summary.data && tab === 'overview' && (
         <div className="space-y-5">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Assigned programs" value={summary.data.courses} hint="Matched by mentor name" icon={BookOpen} />
+            <Stat label="Weekly classes" value={timetableRows.length} hint="Published to students" icon={CalendarDays} />
             <Stat label="Students in batch" value={summary.data.students} hint="Across your programs" icon={Users} />
             <Stat label="notes published" value={summary.data.publishedNotes} hint="Visible to students" icon={FileText} />
           </div>
@@ -189,6 +194,34 @@ function FacultyDashboard({ user }) {
               </ul>
             </section>
           </div>
+        </div>
+      )}
+
+      {!summary.loading && tab === 'timetable' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                My teaching timetable
+              </h2>
+              <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                Published classes for the programs assigned to you. Ask the admin desk to change a
+                slot; times are IST.
+              </p>
+            </div>
+            <Button to="/timetable" variant="secondary" size="sm">
+              Full campus timetable
+            </Button>
+          </div>
+          {timetableRows.length === 0 ? (
+            <EmptyState
+              icon={CalendarDays}
+              title="No classes scheduled yet"
+              description="The admin desk publishes your weekly slots here. In the meantime, keep publishing notes for your batch."
+            />
+          ) : (
+            <TimetableWeek sessions={timetableRows} />
+          )}
         </div>
       )}
 

@@ -282,6 +282,46 @@ function seedGuidanceLeads() {
   });
 }
 
+const TIMETABLE_TEMPLATE = [
+  { batch: 'Morning', dayOfWeek: 1, startTime: '07:00', endTime: '09:00', title: 'Core concepts' },
+  { batch: 'Morning', dayOfWeek: 3, startTime: '07:00', endTime: '09:00', title: 'Guided lab' },
+  { batch: 'Evening', dayOfWeek: 2, startTime: '18:00', endTime: '20:00', title: 'Core concepts' },
+  { batch: 'Evening', dayOfWeek: 4, startTime: '18:00', endTime: '20:00', title: 'Guided lab' },
+];
+
+/**
+ * Weekly class timetable for every seeded program. Morning batches meet
+ * Monday/Wednesday and evening batches Tuesday/Thursday. Only runs when the
+ * table is empty, so admin edits survive restarts.
+ */
+function seedTimetable() {
+  if (get('SELECT COUNT(*) AS count FROM class_sessions').count > 0) return 0;
+  const timestamp = now();
+  let count = 0;
+  seedData.courses.forEach((course, index) => {
+    for (const slot of TIMETABLE_TEMPLATE) {
+      run(
+        `INSERT INTO class_sessions
+           (id, course_id, batch, day_of_week, start_time, end_time, room, title,
+            is_published, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        `CLS-${randomUUID()}`,
+        course.id,
+        slot.batch,
+        slot.dayOfWeek,
+        slot.startTime,
+        slot.endTime,
+        `Lab ${(index % 3) + 1}`,
+        slot.title,
+        timestamp,
+        timestamp,
+      );
+      count += 1;
+    }
+  });
+  return count;
+}
+
 /**
  * Populate a brand-new database with the institute's catalog and demo accounts.
  * Returns a summary of what was created; safe to call on every boot.
@@ -290,17 +330,22 @@ export function seedDatabase({ force = false } = {}) {
   const existingUsers = get('SELECT COUNT(*) AS count FROM users').count;
   const existingCourses = get('SELECT COUNT(*) AS count FROM courses').count;
   if (!force && (existingUsers > 0 || existingCourses > 0)) {
+    let timetable = 0;
+    if (config.demoMode && existingCourses > 0) {
+      timetable = seedTimetable();
+    }
     // Older demo databases predate the guidance feature. Give them the sample
     // leads once so the admin queue is not empty on an upgraded install.
     if (config.demoMode && existingCourses > 0 && get('SELECT COUNT(*) AS count FROM guidance_leads').count === 0) {
       seedGuidanceLeads();
-      return { seeded: false, guidanceLeads: 3 };
+      return { seeded: false, guidanceLeads: 3, timetable };
     }
-    return { seeded: false };
+    return timetable ? { seeded: false, timetable } : { seeded: false };
   }
 
   return transaction(() => {
     seedCourses();
+    const timetableCount = seedTimetable();
 
     // Demo accounts (and the demo enrollments/certificates attached to them)
     // are only created in demo mode. A production database gets an admin from
@@ -358,6 +403,7 @@ export function seedDatabase({ force = false } = {}) {
 
     return {
       seeded: true,
+      timetable: timetableCount,
       courses: seedData.courses.length,
       faculty: seedData.faculty.length,
       announcements: seedData.announcements.length,

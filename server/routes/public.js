@@ -11,6 +11,7 @@ import { POLICY_UPDATED_AT, POLICY_VERSION, POLICIES } from '../lib/policies.js'
 import {
   serializeAnnouncement,
   serializeCertificate,
+  serializeClassSession,
   serializeCourse,
   serializeFaculty,
   serializeEnrollment,
@@ -28,6 +29,11 @@ const phoneSchema = z
 const courseQuerySchema = z.object({
   category: z.string().trim().max(60).optional(),
   q: z.string().trim().max(120).optional(),
+});
+
+const timetableQuerySchema = z.object({
+  courseId: z.string().trim().max(64).optional(),
+  batch: z.enum(['Morning', 'Evening', 'Weekend']).optional(),
 });
 
 const verifyParamsSchema = z.object({
@@ -120,7 +126,45 @@ router.get(
 router.get('/courses/:id', (req, res) => {
   const row = get('SELECT * FROM courses WHERE id = ? AND is_published = 1', req.params.id);
   if (!row) throw ApiError.notFound('Course not found');
-  res.json({ data: serializeCourse(row) });
+  const timetable = all(
+    `SELECT t.*, c.title AS course_title, c.instructor
+     FROM class_sessions t
+     JOIN courses c ON c.id = t.course_id
+     WHERE t.course_id = ? AND t.is_published = 1
+     ORDER BY CASE t.batch WHEN 'Morning' THEN 0 WHEN 'Evening' THEN 1 ELSE 2 END,
+              t.day_of_week, t.start_time`,
+    row.id,
+  );
+  res.json({
+    data: {
+      ...serializeCourse(row),
+      timetable: timetable.map(serializeClassSession),
+    },
+  });
+});
+
+router.get('/timetable', validate({ query: timetableQuerySchema }), (req, res) => {
+  const conditions = ['t.is_published = 1', 'c.is_published = 1'];
+  const params = [];
+  if (req.query.courseId) {
+    conditions.push('t.course_id = ?');
+    params.push(req.query.courseId);
+  }
+  if (req.query.batch) {
+    conditions.push('t.batch = ?');
+    params.push(req.query.batch);
+  }
+  const rows = all(
+    `SELECT t.*, c.title AS course_title, c.instructor
+     FROM class_sessions t
+     JOIN courses c ON c.id = t.course_id
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY c.sort_order,
+              CASE t.batch WHEN 'Morning' THEN 0 WHEN 'Evening' THEN 1 ELSE 2 END,
+              t.day_of_week, t.start_time`,
+    ...params,
+  );
+  res.json({ data: rows.map(serializeClassSession), meta: { count: rows.length } });
 });
 
 router.get('/faculty', (_req, res) => {

@@ -67,6 +67,12 @@
       "url": "/guidance"
     },
     {
+      "name": "Class Timetable",
+      "short_name": "Timetable",
+      "description": "Weekly morning and evening batch timings",
+      "url": "/timetable"
+    },
+    {
       "name": "Upload Documents",
       "short_name": "Documents",
       "description": "Upload ID and qualification documents and track verification",

@@ -15,6 +15,7 @@ import { cx, money, resolveImage } from '../lib/format';
 import { downloadSyllabus } from '../lib/pdf';
 import { Badge, Button, EmptyState, Spinner } from '../components/ui';
 import EnrollModal from '../components/EnrollModal';
+import TimetableWeek from '../components/TimetableWeek';
 import { useToast } from '../context/ToastProvider';
 
 export default function CourseDetailPage() {
@@ -114,6 +115,23 @@ export default function CourseDetailPage() {
               className="h-64 w-full object-cover sm:h-80"
             />
           </div>
+
+          <section className="space-y-3">
+            <div>
+              <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+                Class timings
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                Weekly recurring schedule at the Hindupur campus. Confirm your assigned batch with
+                the admissions desk; times are IST.
+              </p>
+            </div>
+            <TimetableWeek
+              sessions={course.timetable || []}
+              showCourse={false}
+              emptyMessage="Batch timings for this program are confirmed at counselling. Call +91 94926 20142 to check the next start date."
+            />
+          </section>
 
           <section className="space-y-4">
             <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">Syllabus</h2>

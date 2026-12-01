@@ -15,6 +15,7 @@ import {
 import {
   serializeAnnouncement,
   serializeCertificate,
+  serializeClassSession,
   serializeCourse,
   serializeEnrollment,
   serializeEnquiry,
@@ -79,6 +80,55 @@ const issueCertificateSchema = z.object({
 
 const userPatchSchema = z.object({
   isActive: z.boolean(),
+});
+
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const timetableInputSchema = z
+  .object({
+    courseId: z.string().trim().min(1).max(64),
+    batch: z.enum(['Morning', 'Evening', 'Weekend']),
+    dayOfWeek: z.coerce.number().int().min(1).max(7),
+    startTime: z.string().regex(TIME_PATTERN, 'Use a 24-hour time like 07:00'),
+    endTime: z.string().regex(TIME_PATTERN, 'Use a 24-hour time like 09:00'),
+    room: z.string().trim().min(1).max(60),
+    title: z.string().trim().min(2).max(120),
+    isPublished: z.boolean().default(true),
+  })
+  .superRefine((value, ctx) => {
+    if (value.endTime <= value.startTime) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endTime'],
+        message: 'End time must be after start time',
+      });
+    }
+  });
+
+const timetablePatchSchema = z
+  .object({
+    courseId: z.string().trim().min(1).max(64).optional(),
+    batch: z.enum(['Morning', 'Evening', 'Weekend']).optional(),
+    dayOfWeek: z.coerce.number().int().min(1).max(7).optional(),
+    startTime: z.string().regex(TIME_PATTERN, 'Use a 24-hour time like 07:00').optional(),
+    endTime: z.string().regex(TIME_PATTERN, 'Use a 24-hour time like 09:00').optional(),
+    room: z.string().trim().min(1).max(60).optional(),
+    title: z.string().trim().min(2).max(120).optional(),
+    isPublished: z.boolean().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.startTime && value.endTime && value.endTime <= value.startTime) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endTime'],
+        message: 'End time must be after start time',
+      });
+    }
+  });
+
+const timetableQuerySchema = paginationSchema.extend({
+  courseId: z.string().trim().max(64).optional(),
+  batch: z.enum(['Morning', 'Evening', 'Weekend']).optional(),
 });
 
 const documentQuerySchema = paginationSchema.extend({
@@ -149,6 +199,9 @@ router.get('/summary', (_req, res) => {
   const verifiedDocuments = count(
     "SELECT COUNT(*) AS count FROM student_documents WHERE status = 'verified'",
   );
+  const weeklyClasses = count(
+    'SELECT COUNT(*) AS count FROM class_sessions WHERE is_published = 1',
+  );
   const guidanceLeads = count('SELECT COUNT(*) AS count FROM guidance_leads');
   const newGuidanceLeads = count("SELECT COUNT(*) AS count FROM guidance_leads WHERE status = 'new'");
   const revenue = get(
@@ -170,6 +223,7 @@ router.get('/summary', (_req, res) => {
       newEnquiries,
       pendingDocuments,
       verifiedDocuments,
+      weeklyClasses,
       guidanceLeads,
       newGuidanceLeads,
       revenueInr: revenue,
@@ -192,6 +246,7 @@ const DATABASE_TABLES = [
   'faculty_notes',
   'guidance_leads',
   'student_documents',
+  'class_sessions',
 ];
 
 /** Read-only inventory of the installed database (admin only). */
@@ -330,6 +385,124 @@ router.patch(
     res.json({ data: serializeEnquiry(get('SELECT * FROM enquiries WHERE id = ?', row.id)) });
   },
 );
+
+// ------------------------------------------------------------- Timetable
+const TIMETABLE_SELECT = `
+  SELECT t.*, c.title AS course_title, c.instructor
+  FROM class_sessions t
+  JOIN courses c ON c.id = t.course_id
+`;
+
+router.get('/timetable', validate({ query: timetableQuerySchema }), (req, res) => {
+  const { limit, offset, courseId, batch } = req.query;
+  const conditions = [];
+  const params = [];
+  if (courseId) {
+    conditions.push('t.course_id = ?');
+    params.push(courseId);
+  }
+  if (batch) {
+    conditions.push('t.batch = ?');
+    params.push(batch);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const rows = all(
+    `${TIMETABLE_SELECT} ${where}
+     ORDER BY c.sort_order,
+              CASE t.batch WHEN 'Morning' THEN 0 WHEN 'Evening' THEN 1 ELSE 2 END,
+              t.day_of_week, t.start_time
+     LIMIT ? OFFSET ?`,
+    ...params,
+    limit,
+    offset,
+  );
+  const total = get(
+    `SELECT COUNT(*) AS count FROM class_sessions t ${where}`,
+    ...params,
+  ).count;
+  res.json({
+    data: rows.map(serializeClassSession),
+    meta: { count: rows.length, total, limit, offset },
+  });
+});
+
+router.post('/timetable', validate({ body: timetableInputSchema }), (req, res) => {
+  const body = req.body;
+  const course = get('SELECT * FROM courses WHERE id = ?', body.courseId);
+  if (!course) throw ApiError.notFound('Course not found');
+  const id = `CLS-${randomUUID()}`;
+  const timestamp = new Date().toISOString();
+  run(
+    `INSERT INTO class_sessions
+       (id, course_id, batch, day_of_week, start_time, end_time, room, title,
+        is_published, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    course.id,
+    body.batch,
+    body.dayOfWeek,
+    body.startTime,
+    body.endTime,
+    body.room,
+    body.title,
+    body.isPublished ? 1 : 0,
+    timestamp,
+    timestamp,
+  );
+  const row = get(`${TIMETABLE_SELECT} WHERE t.id = ?`, id);
+  res.status(201).json({
+    data: serializeClassSession(row),
+    message: `${course.title} · ${body.batch} class added to the timetable.`,
+  });
+});
+
+router.patch(
+  '/timetable/:id',
+  validate({ body: timetablePatchSchema }),
+  (req, res) => {
+    const row = get('SELECT * FROM class_sessions WHERE id = ?', req.params.id);
+    if (!row) throw ApiError.notFound('Class session not found');
+    const body = req.body;
+    if (body.courseId && !get('SELECT 1 AS ok FROM courses WHERE id = ?', body.courseId)) {
+      throw ApiError.notFound('Course not found');
+    }
+    const startTime = body.startTime ?? row.start_time;
+    const endTime = body.endTime ?? row.end_time;
+    if (endTime <= startTime) {
+      throw new ApiError(422, 'validation_failed', 'End time must be after start time');
+    }
+    run(
+      `UPDATE class_sessions
+       SET course_id = ?, batch = ?, day_of_week = ?, start_time = ?, end_time = ?,
+           room = ?, title = ?, is_published = ?, updated_at = ?
+       WHERE id = ?`,
+      body.courseId ?? row.course_id,
+      body.batch ?? row.batch,
+      body.dayOfWeek ?? row.day_of_week,
+      startTime,
+      endTime,
+      body.room ?? row.room,
+      body.title ?? row.title,
+      body.isPublished === undefined ? row.is_published : (body.isPublished ? 1 : 0),
+      new Date().toISOString(),
+      row.id,
+    );
+    const updated = get(`${TIMETABLE_SELECT} WHERE t.id = ?`, row.id);
+    res.json({
+      data: serializeClassSession(updated),
+      message: body.isPublished === undefined
+        ? 'Class timing updated.'
+        : `Class ${body.isPublished ? 'published' : 'hidden'} from the public timetable.`,
+    });
+  },
+);
+
+router.delete('/timetable/:id', (req, res) => {
+  const row = get('SELECT * FROM class_sessions WHERE id = ?', req.params.id);
+  if (!row) throw ApiError.notFound('Class session not found');
+  run('DELETE FROM class_sessions WHERE id = ?', row.id);
+  res.json({ data: { deleted: true, id: row.id }, message: 'Class removed from the timetable.' });
+});
 
 // --------------------------------------------------------- Document review
 const DOCUMENT_SELECT = `

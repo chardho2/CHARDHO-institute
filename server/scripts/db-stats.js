@@ -21,6 +21,7 @@ const TABLES = [
   'certificates',
   'faculty_notes',
   'guidance_leads',
+  'class_sessions',
   'student_documents',
 ];
 

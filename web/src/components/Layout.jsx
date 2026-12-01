@@ -37,6 +37,10 @@ const pageMeta = {
     'Verify a Certificate | Chardho Aspire Institute',
     'Check any Chardho credential ID against the live public certificate registry.',
   ],
+  '/timetable': [
+    'Weekly Class Timetable | Chardho Aspire Institute',
+    'Morning and evening batch timings for every Chardho program, with weekdays, class times and lab rooms at the Hindupur campus.',
+  ],
   '/documents': [
     'Qualification & Document Verification | Chardho Aspire Institute',
     'Upload a government photo ID and highest qualification certificate, then track admissions verification online.',

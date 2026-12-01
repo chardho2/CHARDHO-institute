@@ -12,7 +12,7 @@ seeds the catalog plus demo accounts.
 | File | `server/data/chardho.db` (set `DB_PATH` to move it) |
 | Schema | [`server/schema.sql`](../server/schema.sql) — applied idempotently at boot |
 | Mode | WAL journal, `foreign_keys = ON`, synchronous NORMAL |
-| Tables | 12 |
+| Tables | 13 |
 | Access | Prepared statements only, through `server/db.js` |
 
 The file, its `-wal`/`-shm` companions, and the development JWT secret are
@@ -135,6 +135,17 @@ erDiagram
     TEXT consent_at "ISO timestamp"
     TEXT policy_version
   }
+  class_sessions {
+    TEXT id PK "CLS-..."
+    TEXT course_id FK
+    TEXT batch "Morning | Evening | Weekend"
+    INTEGER day_of_week "ISO 1=Mon … 7=Sun"
+    TEXT start_time "HH:MM"
+    TEXT end_time "HH:MM"
+    TEXT room
+    TEXT title
+    INTEGER is_published
+  }
   student_documents {
     TEXT id PK "DOC-..."
     TEXT enrollment_id FK
@@ -161,6 +172,7 @@ erDiagram
   courses ||--o{ certificates : "backs"
   courses ||--o{ faculty_notes : "covers"
   courses ||--o{ guidance_leads : "recommended"
+  courses ||--o{ class_sessions : "scheduled"
   enrollments ||--o{ student_documents : "supports"
   users ||--o{ student_documents : "reviews"
 ```
@@ -188,12 +200,18 @@ programs.
 | `certificates` | Credential register | Primary key **is** the public credential ID; `revoked` status makes verification fail |
 | `faculty_notes` | Study material | Visible to students enrolled in `course_id` (or all, when null) |
 | `guidance_leads` | Fit-check completions | Stores the five quiz answers, the recommended course and a match score; triaged `new → contacted → closed` by the admin; `consent_at` + `policy_version` gate the callback request |
+| `class_sessions` | Weekly class timetable | One row per programme + batch + weekday + start time; `day_of_week` is ISO (Monday = 1); times are 24-hour `HH:MM`; drafts are hidden by `is_published = 0` |
 | `student_documents` | Admission file metadata | One row per enrollment + document type (`UNIQUE`), SHA-256 checksum, reviewer decision/note; bytes stay on disk under `DOCUMENTS_DIR` |
 
 ### Constraints worth knowing
 
 - `enrollments.status` and `certificates.status` are constrained by `CHECK`;
   anything else is rejected by the database as well as by Zod.
+- `class_sessions` constrains `batch` to `Morning|Evening|Weekend`, `day_of_week`
+  to 1–7 and `start_time`/`end_time` to `HH:MM`, and requires
+  `end_time > start_time`. A unique index on
+  `(course_id, batch, day_of_week, start_time)` prevents accidental duplicate
+  slots; deleting a course cascades to its timetable.
 - `student_documents` constrains `doc_type`, `mime_type` and `status`, enforces
   one file per type per enrollment, and cascades when an enrollment is deleted.
   Rejections require `review_notes` at the API layer; only the checksum and
@@ -225,6 +243,8 @@ Beyond the primary keys and uniques: `courses(category, is_published)`,
 `enrollments(user_id)`, `enquiries(created_at DESC)`,
 `certificates(user_id)`, `sessions(user_id)`, `otp_codes(user_id, purpose)`,
 `faculty_notes(faculty_user_id, created_at DESC)`, `guidance_leads(status, created_at)`,
+`class_sessions(course_id, batch, day_of_week, start_time)` (unique),
+`class_sessions(course_id, is_published, day_of_week, start_time)`,
 `student_documents(enrollment_id, doc_type)` (unique) and
 `student_documents(status, uploaded_at DESC)`.
 
@@ -242,13 +262,17 @@ Beyond the primary keys and uniques: `courses(category, is_published)`,
 
 | Command | What it does |
 | --- | --- |
-| `npm start` | Creates the schema and, **only on an empty database**, seeds 13 courses, 9 mentors, 3 announcements, demo accounts, 3 enrollments, 2 certificates and 3 sample guidance leads |
+| `npm start` | Creates the schema and, **only on an empty database**, seeds 13 courses, 9 mentors, 3 announcements, 52 weekly class slots, demo accounts, 3 enrollments, 2 certificates and 3 sample guidance leads |
 | `npm run seed:demo` | Adds a realistic cohort: 5 more students, 10 enrollments across categories, 3 certificates, 3 enquiries, 2 faculty notes. Idempotent. Demo mode only |
 | `npm run db:reset` | Drops the file and re-seeds from scratch (refuses in production) |
 
 Demo students added by `seed:demo` use `student123`, e.g.
 `anusha.reddy@chardho.com`. In production (`DEMO_MODE=false`) no demo accounts or
 demo records are created at all.
+
+On an existing demo database the seeder fills `class_sessions` once when the
+table is empty (four slots per program: Monday/Wednesday morning and
+Tuesday/Thursday evening), then leaves admin edits alone on later boots.
 
 ---
 
@@ -339,6 +363,12 @@ FROM enrollments WHERE status = 'verified';
 SELECT c.instructor, c.title, COUNT(e.id) AS students
 FROM courses c LEFT JOIN enrollments e ON e.course_id = c.id
 GROUP BY c.id ORDER BY students DESC;
+
+-- Weekly timetable for one programme, grouped like the public page
+SELECT batch, day_of_week, start_time, end_time, room, title
+FROM class_sessions
+WHERE course_id = 'fs-web' AND is_published = 1
+ORDER BY batch, day_of_week, start_time;
 
 -- Enquiries awaiting a callback
 SELECT id, name, phone, course, created_at

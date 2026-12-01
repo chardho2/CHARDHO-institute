@@ -157,6 +157,34 @@ test('course detail returns 404 for unknown courses', async () => {
   assert.equal(res.body.error.code, 'not_found');
 });
 
+test('published class timings are available per course and batch', async () => {
+  const all = await api('/api/timetable');
+  assert.equal(all.status, 200);
+  assert.equal(all.body.meta.count, 52, 'every seeded program has morning and evening slots');
+  const slot = all.body.data[0];
+  assert.ok(slot.id.startsWith('CLS-'));
+  assert.equal(slot.isPublished, true);
+  assert.ok(slot.courseTitle);
+  assert.ok(Number.isInteger(slot.dayOfWeek) && slot.dayOfWeek >= 1 && slot.dayOfWeek <= 7);
+  assert.match(slot.startTime, /^\d{2}:\d{2}$/);
+  assert.match(slot.endTime, /^\d{2}:\d{2}$/);
+  assert.ok(slot.endTime > slot.startTime);
+
+  const morning = await api('/api/timetable?batch=Morning');
+  assert.equal(morning.status, 200);
+  assert.ok(morning.body.data.length > 0);
+  assert.ok(morning.body.data.every((entry) => entry.batch === 'Morning'));
+
+  const detail = await api('/api/courses/fs-web');
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.data.timetable.length, 4);
+  assert.ok(detail.body.data.timetable.every((entry) => entry.courseId === 'fs-web'));
+
+  const invalid = await api('/api/timetable?batch=Noon');
+  assert.equal(invalid.status, 422);
+  assert.equal(invalid.body.error.code, 'validation_failed');
+});
+
 test('faculty directory and announcements are public', async () => {
   const faculty = await api('/api/faculty');
   assert.equal(faculty.status, 200);
@@ -537,7 +565,14 @@ test('student dashboard exposes enrollments, certificates and notes', async () =
   assert.ok(res.body.data.enrollments.length >= 1);
   assert.ok(res.body.data.certificates.length >= 1);
   assert.ok(res.body.data.notes.length >= 1);
+  assert.ok(res.body.data.timetable.length >= 4, 'dashboard includes the weekly timetable');
   assert.equal(res.body.data.user.name, 'Karthik Reddy');
+
+  const timetable = await api('/api/student/timetable', { token: state.studentToken });
+  assert.equal(timetable.status, 200);
+  assert.ok(timetable.body.data.every((slot) => slot.isPublished));
+  assert.ok(timetable.body.data.some((slot) => slot.batch === 'Morning'));
+  assert.ok(timetable.body.data.some((slot) => slot.batch === 'Evening'));
 });
 
 test('students can issue a verifiable certificate for a course they are enrolled in', async () => {
@@ -593,6 +628,11 @@ test('faculty can sign in, publish a note and view students', async () => {
   assert.equal(summary.status, 200);
   assert.ok(summary.body.data.students >= 1);
 
+  const timetable = await api('/api/faculty/timetable', { token: data.token });
+  assert.equal(timetable.status, 200);
+  assert.ok(timetable.body.data.length >= 4, 'mentor sees the classes for their programmes');
+  assert.ok(timetable.body.data.every((slot) => slot.isPublished));
+
   const admin = await api('/api/admin/summary', { token: data.token });
   assert.equal(admin.status, 403);
 });
@@ -646,6 +686,7 @@ test('admin summary reports live institute metrics', async () => {
   assert.ok(summary.newGuidanceLeads >= 2);
   assert.equal(typeof summary.pendingDocuments, 'number');
   assert.equal(typeof summary.verifiedDocuments, 'number');
+  assert.equal(summary.weeklyClasses, 52);
 });
 
 test('admin can inspect the database inventory', async () => {
@@ -660,6 +701,85 @@ test('admin can inspect the database inventory', async () => {
 
   const forbidden = await api('/api/admin/database', { token: state.studentToken });
   assert.equal(forbidden.status, 403);
+});
+
+test('admin can add, publish, edit and delete weekly class slots', async () => {
+  const created = await api('/api/admin/timetable', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      courseId: 'fs-web',
+      batch: 'Weekend',
+      dayOfWeek: 6,
+      startTime: '10:00',
+      endTime: '12:30',
+      room: 'Lab 2',
+      title: 'Weekend bootcamp',
+      isPublished: false,
+    },
+  });
+  assert.equal(created.status, 201);
+  assert.match(created.body.data.id, /^CLS-/);
+  assert.equal(created.body.data.batch, 'Weekend');
+  assert.equal(created.body.data.isPublished, false);
+  const slotId = created.body.data.id;
+
+  const draftPublic = await api('/api/timetable');
+  assert.ok(!draftPublic.body.data.some((slot) => slot.id === slotId), 'drafts stay off the public page');
+
+  const hidden = await api('/api/admin/timetable?courseId=fs-web', { token: state.adminToken });
+  assert.equal(hidden.status, 200);
+  assert.ok(hidden.body.data.some((slot) => slot.id === slotId));
+  assert.equal(hidden.body.meta.total, 5);
+
+  const published = await api(`/api/admin/timetable/${slotId}`, {
+    method: 'PATCH',
+    token: state.adminToken,
+    body: { isPublished: true, title: 'Weekend project studio' },
+  });
+  assert.equal(published.status, 200);
+  assert.equal(published.body.data.isPublished, true);
+  assert.equal(published.body.data.title, 'Weekend project studio');
+
+  const publicNow = await api('/api/timetable?courseId=fs-web');
+  assert.ok(publicNow.body.data.some((slot) => slot.id === slotId));
+
+  const badRange = await api(`/api/admin/timetable/${slotId}`, {
+    method: 'PATCH',
+    token: state.adminToken,
+    body: { startTime: '13:00', endTime: '12:00' },
+  });
+  assert.equal(badRange.status, 422);
+
+  const duplicate = await api('/api/admin/timetable', {
+    method: 'POST',
+    token: state.adminToken,
+    body: {
+      courseId: 'fs-web',
+      batch: 'Weekend',
+      dayOfWeek: 6,
+      startTime: '10:00',
+      endTime: '12:30',
+      room: 'Lab 3',
+      title: 'Duplicate slot',
+    },
+  });
+  assert.equal(duplicate.status, 409);
+
+  const forbidden = await api('/api/admin/timetable', {
+    method: 'POST',
+    token: state.facultyToken,
+    body: { courseId: 'fs-web', batch: 'Morning', dayOfWeek: 5, startTime: '09:00', endTime: '10:00', room: 'Lab 1', title: 'Nope' },
+  });
+  assert.equal(forbidden.status, 403);
+
+  const removed = await api(`/api/admin/timetable/${slotId}`, {
+    method: 'DELETE',
+    token: state.adminToken,
+  });
+  assert.equal(removed.status, 200);
+  const finalList = await api('/api/admin/timetable?courseId=fs-web', { token: state.adminToken });
+  assert.ok(!finalList.body.data.some((slot) => slot.id === slotId));
 });
 
 test('admin can list, filter and verify enrollments', async () => {
@@ -980,7 +1100,7 @@ test('the React app and its assets are served by the API server', async () => {
   const manifestJson = await manifest.json();
   assert.equal(manifestJson.display, 'standalone');
   for (const shortcut of manifestJson.shortcuts) {
-    assert.match(shortcut.url, /^\/(courses|guidance|verify|documents|portal\/student)$/);
+    assert.match(shortcut.url, /^\/(courses|guidance|verify|documents|timetable|portal\/student)$/);
   }
 
   // Client-side routes must return the shell, not a 404.

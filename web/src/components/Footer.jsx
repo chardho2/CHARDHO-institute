@@ -63,6 +63,7 @@ export default function Footer() {
             <li><Link to="/guidance" className="transition hover:text-brand-600 dark:hover:text-accent-400">Course guidance quiz</Link></li>
             <li><Link to="/faculty" className="transition hover:text-brand-600 dark:hover:text-accent-400">Faculty directory</Link></li>
             <li><Link to="/verify" className="transition hover:text-brand-600 dark:hover:text-accent-400">Verify a certificate</Link></li>
+            <li><Link to="/timetable" className="transition hover:text-brand-600 dark:hover:text-accent-400">Class timetable</Link></li>
             <li><Link to="/documents" className="transition hover:text-brand-600 dark:hover:text-accent-400">Upload admission documents</Link></li>
             <li><Link to="/contact" className="transition hover:text-brand-600 dark:hover:text-accent-400">Campus visit & counselling</Link></li>
             <li><Link to="/portals" className="transition hover:text-brand-600 dark:hover:text-accent-400">All portals</Link></li>

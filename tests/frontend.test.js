@@ -25,6 +25,7 @@ const pages = {
   Guidance: read('web/src/pages/GuidancePage.jsx'),
   Verify: read('web/src/pages/VerifyPage.jsx'),
   Documents: read('web/src/pages/DocumentsPage.jsx'),
+  Timetable: read('web/src/pages/TimetablePage.jsx'),
   Contact: read('web/src/pages/ContactPage.jsx'),
   Legal: read('web/src/pages/LegalPage.jsx'),
   Student: read('web/src/pages/portals/StudentPortal.jsx'),
@@ -100,6 +101,7 @@ test('every public page and portal has a React route', () => {
     'faculty',
     'verify',
     'documents',
+    'timetable',
     'contact',
     'portals',
     'portal/student',
@@ -137,6 +139,9 @@ test('pages talk to the real backend endpoints', () => {
   assert.match(pages.Admin, /\/api\/admin\/guidance/);
   assert.match(pages.Admin, /\/api\/admin\/documents/);
   assert.match(pages.Documents, /documentsApi\.upload/);
+  assert.match(pages.Timetable, /\/api\/timetable/);
+  assert.match(pages.FacultyPortal, /\/api\/faculty\/timetable/);
+  assert.match(pages.Admin, /\/api\/admin\/timetable/);
   assert.ok(read('web/src/lib/documents.js').includes('/api/documents'), 'document client targets the API');
   assert.match(pages.Guidance, /\/api\/guidance\/recommend/);
   assert.match(pages.Guidance, /\/api\/guidance\/leads/);
@@ -185,6 +190,41 @@ test('applicants upload ID and qualification files and staff track verification'
   assert.ok(admin.includes('Reason for rejection'));
   assert.ok(admin.includes('qualification?.level'));
   assert.ok(admin.includes('Review documents'));
+});
+
+test('weekly class timings are published publicly and inside every portal', () => {
+  const week = read('web/src/components/TimetableWeek.jsx');
+  const model = read('web/src/lib/timetable.js');
+  const header = read('web/src/components/Header.jsx');
+  const footer = read('web/src/components/Footer.jsx');
+
+  assert.ok(app.includes('path="timetable"'), 'the public timetable has a route');
+  assert.match(pages.Timetable, /BATCHES/);
+  assert.match(pages.Timetable, /Search programs/);
+  assert.match(pages.Timetable, /TimetableWeek/);
+  assert.match(pages.CourseDetail, /Class timings/);
+  assert.match(pages.CourseDetail, /TimetableWeek/);
+  assert.match(pages.Student, /id: 'timetable'/);
+  assert.match(pages.Student, /Compact|TimetableWeek/);
+  assert.match(pages.FacultyPortal, /id: 'timetable'/);
+  assert.match(pages.FacultyPortal, /My teaching timetable/);
+  assert.match(pages.Admin, /id: 'timetable'/);
+  assert.match(pages.Admin, /Add a weekly class/);
+  assert.match(pages.Admin, /Publish immediately/);
+  assert.match(pages.Admin, /type="time"/);
+  assert.match(header, /to: '\/timetable'/);
+  assert.ok(footer.includes('to="/timetable"'));
+  assert.match(read('web/src/pages/HomePage.jsx'), /to="\/timetable"/);
+
+  assert.match(model, /export const DAYS/);
+  assert.match(model, /export const BATCHES = \['Morning', 'Evening', 'Weekend'\]/);
+  assert.match(model, /export function formatTime/);
+  assert.match(model, /export function groupSessionsByBatch/);
+  assert.match(week, /groupSessionsByBatch/);
+  assert.match(week, /Morning' batch|Morning\} batch|batch\} batch/);
+  assert.match(week, /session\.dayOfWeek/);
+  assert.match(week, /session\.room/);
+  assert.match(week, /formatTime/);
 });
 
 test('accessibility and touch ergonomics are built in', () => {
@@ -291,7 +331,7 @@ test('the installable PWA points at correct icons and React routes', () => {
   assert.ok(manifest.icons.some((icon) => icon.purpose === 'maskable'));
 
   for (const shortcut of manifest.shortcuts || []) {
-    assert.match(shortcut.url, /^\/(courses|guidance|verify|documents|portal\/student)$/, `stale shortcut: ${shortcut.url}`);
+    assert.match(shortcut.url, /^\/(courses|guidance|verify|documents|timetable|portal\/student)$/, `stale shortcut: ${shortcut.url}`);
   }
   assert.deepEqual(pngSize('favicon-32.png'), { width: 32, height: 32 });
   assert.deepEqual(pngSize('apple-touch-icon.png'), { width: 180, height: 180 });

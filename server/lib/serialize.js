@@ -67,6 +67,25 @@ export function serializeAnnouncement(row) {
   };
 }
 
+export function serializeClassSession(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    courseId: row.course_id,
+    courseTitle: row.course_title ?? null,
+    instructor: row.instructor ?? null,
+    batch: row.batch,
+    dayOfWeek: row.day_of_week,
+    startTime: row.start_time,
+    endTime: row.end_time,
+    room: row.room,
+    title: row.title,
+    isPublished: Boolean(row.is_published),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 export function serializeEnrollment(row) {
   if (!row) return null;
   return {

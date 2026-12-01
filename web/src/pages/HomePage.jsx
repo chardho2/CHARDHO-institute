@@ -442,8 +442,11 @@ export default function HomePage() {
                 Visit the Hindupur campus and sit in a live lab.
               </h2>
               <p className="text-sm text-slate-200">
-                Twenty workstations per lab, morning and evening batches. Book a free demo session and
-                see the projects current students are shipping.
+                Twenty workstations per lab, morning and evening batches.{' '}
+                <Link to="/timetable" className="font-bold text-accent-300 underline decoration-accent-400/50 underline-offset-2 hover:text-white">
+                  See the weekly class timetable
+                </Link>{' '}
+                and book a free demo session to watch the projects current students are shipping.
               </p>
             </div>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">

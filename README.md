@@ -2,9 +2,10 @@
 
 The Hindupur campus platform: a **React 19 + Vite** frontend (premium light/dark
 design, installable PWA) on top of a real **Express + SQLite** backend that
-persists the catalog, faculty, enrollments, certificates, enquiries, notes and
-the three role portals. Applicants can upload qualification and ID documents
-into a private review queue that admissions staff verify or reject.
+persists the catalog, faculty, enrollments, certificates, enquiries, notes, the
+weekly class timetable and the three role portals. Applicants can upload
+qualification and ID documents into a private review queue that admissions staff
+verify or reject.
 
 - **Frontend:** React 19, React Router 7, Vite 8, Tailwind CSS 4, lucide-react,
   jsPDF (lazy-loaded for syllabus and certificate PDFs)
@@ -12,7 +13,7 @@ into a private review queue that admissions staff verify or reject.
   by the API, with lead capture for the admissions team
 - **Runtime:** Node.js 22.5+ (uses the built-in `node:sqlite`)
 - **Backend:** Express 4, Zod validation on every write
-- **Database:** SQLite (single file, WAL mode, 12 tables)
+- **Database:** SQLite (single file, WAL mode, 13 tables)
 - **Auth:** bcrypt password hashes + JWT access tokens with revocable sessions,
   HMAC-hashed OTPs, campus PIN for admin
 - **Serving:** Express serves the Vite build (`web/site`) with SPA fallback, so
@@ -36,7 +37,8 @@ npm start                     # builds the React app, then serves it + /api on :
 ```
 
 The first boot creates `server/data/chardho.db` and seeds the 13 courses, 9
-faculty profiles, 3 announcements, demo enrollments, certificates and accounts.
+faculty profiles, 3 announcements, 52 weekly class slots (morning + evening per
+program), demo enrollments, certificates and accounts.
 
 ### Demo accounts (development / demo mode only)
 
@@ -57,7 +59,8 @@ These accounts are **not created when `NODE_ENV=production`** unless
 | ----- | ------------ |
 | `/` | Hero, live noticeboard, featured programs, outcomes, FAQ, campus CTA |
 | `/courses` | Full catalog with search and category filters |
-| `/courses/:id` | Syllabus, dual fee tracks, seat reservation, syllabus PDF |
+| `/courses/:id` | Syllabus, **weekly class timings**, dual fee tracks, seat reservation, syllabus PDF |
+| `/timetable` | Public weekly timetable grouped by programme and morning/evening batch |
 | `/faculty` | Public mentor directory from the database |
 | `/verify` | Public credential registry (`?credential=CHARDHO-…` deep links) |
 | `/documents` | Applicant/student document centre: upload ID + qualification files, track verification |
@@ -67,9 +70,9 @@ These accounts are **not created when `NODE_ENV=production`** unless
 | `/fee-policy` | Fee & Refund Policy (two fee tracks, instalments, refund tiers, scholarships) |
 | `/privacy` | Privacy & Security notice (data collected, controls, retention, rights) |
 | `/portals` | Portal chooser |
-| `/portal/student` | Sign in (password or OTP) → dashboard, notes, certificates |
-| `/portal/faculty` | Sign in → publish notes, batch students, profile |
-| `/portal/admin` | Password + PIN → KPIs, enrollments, **document review**, catalog, certificates, enquiries, database |
+| `/portal/student` | Sign in (password or OTP) → dashboard, weekly timetable, notes, certificates |
+| `/portal/faculty` | Sign in → teaching timetable, publish notes, batch students, profile |
+| `/portal/admin` | Password + PIN → KPIs, enrollments, **document review**, class timetable, catalog, certificates, enquiries, database |
 
 The three dashboards are protected by role: a signed-in student opening the admin
 portal sees an explanation rather than any administrative data.
@@ -86,9 +89,9 @@ web/                        React frontend (Vite root)
     main.jsx                Providers + BrowserRouter + mount
     App.jsx                 Route table
     index.css               Tailwind v4 theme tokens, dark variant, components
-    components/             Header, Footer, Layout, UI kit, cards, modals, assistant
+    components/             Header, Footer, Layout, UI kit, cards, modals, timetable, assistant
     context/                Theme, Toast and Auth providers
-    lib/                    API client, hooks, formatters, PDF generators
+    lib/                    API client, hooks, formatters, timetable helpers, PDF generators
     pages/                  Home, Courses, Detail, Guidance, Faculty, Verify, Documents, Contact, Legal…
     pages/portals/          Student, Faculty and Admin workspaces
 manifest.webmanifest        PWA manifest (installable on Android/iOS/desktop)
@@ -201,12 +204,37 @@ same page from the student portal without re-entering the reference.
 
 ---
 
+## Weekly class timetable
+
+Every program has a recurring weekly schedule at the Hindupur campus. Each slot
+records the programme, batch (`Morning`, `Evening` or `Weekend`), weekday
+(ISO 1 = Monday), start/end time in 24-hour `HH:MM`, lab/room and a class title
+such as *Core concepts* or *Guided lab*. Times are campus IST.
+
+- **Public:** `/timetable` lists every published slot grouped by programme and
+  batch, with search and batch filters. Program pages (`/courses/:id`) show the
+  same schedule for that course.
+- **Students:** the student portal adds a **Timetable** tab and a *weekly
+  classes* counter, limited to the programmes they are enrolled in.
+- **Faculty:** mentors see the classes for programs where
+  `courses.instructor` matches their name.
+- **Admin:** **Admin → Timetable** adds, edits, publishes/hides and deletes
+  slots. Drafts stay out of every public and portal response until published.
+
+The API validates that the end time is after the start time and enforces one
+slot per programme + batch + weekday + start time. Existing demo databases are
+upgraded on boot with the default four slots per program; admin edits are never
+overwritten.
+
+---
+
 ## Database
 
 A real SQLite database ships with the backend — no separate server to install.
-It is created on first boot at `server/data/chardho.db`, with 12 tables covering
+It is created on first boot at `server/data/chardho.db`, with 13 tables covering
 accounts, sessions, OTPs, the catalog, faculty, enrollments, enquiries,
-certificates, study notes, guidance leads and admission document metadata.
+certificates, study notes, guidance leads, admission document metadata and the
+weekly class timetable.
 Enrollment, enquiry and guidance
 rows also carry the consent timestamp and accepted `policy_version`. The file is git-ignored runtime state; the schema
 lives in [`server/schema.sql`](server/schema.sql) and full documentation, an ERD
@@ -299,7 +327,8 @@ All responses are JSON. Success bodies use `{ "data": ... }` (lists add
 | `GET` | `/api` | API index |
 | `GET` | `/api/legal` | Published policy version + links |
 | `GET` | `/api/courses?category=&q=` | Published catalog |
-| `GET` | `/api/courses/:id` | Course detail |
+| `GET` | `/api/courses/:id` | Course detail, including published `timetable[]` |
+| `GET` | `/api/timetable?courseId=&batch=` | Published weekly class slots |
 | `GET` | `/api/faculty` | Public faculty directory |
 | `GET` | `/api/announcements` | Published notices |
 | `POST` | `/api/enrollments` | Reserve a seat (fee computed server-side; requires `acceptTerms: true`) |
@@ -385,10 +414,11 @@ the published demo can be exercised without an SMS gateway.
 
 | Method | Path | Description |
 | ------ | ---- | ----------- |
-| `GET` | `/api/student/dashboard` | User, enrollments, certificates, notes |
+| `GET` | `/api/student/dashboard` | User, enrollments, timetable, certificates, notes |
 | `GET` | `/api/student/enrollments` | Own enrollments |
 | `GET` | `/api/student/certificates` | Own credentials |
 | `GET` | `/api/student/notes` | Notes for enrolled programs |
+| `GET` | `/api/student/timetable` | Published classes for the student's enrolled programs |
 | `POST` | `/api/student/certificates` | `{ courseId }` — issue own credential |
 
 The certificate name is taken from the account, not the request, and the
@@ -404,6 +434,7 @@ student must be enrolled in the course.
 | `POST` | `/api/faculty/notes` | `{ title, body?, courseId? }` |
 | `DELETE` | `/api/faculty/notes/:id` | Delete own note |
 | `GET` | `/api/faculty/students` | Students in the mentor's courses |
+| `GET` | `/api/faculty/timetable` | Published classes for the mentor's courses |
 
 ### Admin (`role: admin`)
 
@@ -418,6 +449,10 @@ student must be enrolled in the course.
 | `GET` | `/api/admin/documents?status=&q=&limit=&offset=` | Document review queue + status counts |
 | `GET` | `/api/admin/documents/:id/file` | Download a document for review |
 | `PATCH` | `/api/admin/documents/:id` | `{ status: verified\|rejected, notes? }` — rejection requires notes |
+| `GET` | `/api/admin/timetable?courseId=&batch=&limit=&offset=` | Weekly class slots (drafts included) |
+| `POST` | `/api/admin/timetable` | `{ courseId, batch, dayOfWeek, startTime, endTime, room, title, isPublished? }` |
+| `PATCH` | `/api/admin/timetable/:id` | Partial edit; end must stay after start |
+| `DELETE` | `/api/admin/timetable/:id` | Remove a class slot |
 | `GET` | `/api/admin/enquiries` | Contact requests |
 | `PATCH` | `/api/admin/enquiries/:id` | `{ status }` (`new/contacted/closed`) |
 | `GET` | `/api/admin/courses` | All courses (including archived) |
@@ -438,8 +473,9 @@ student must be enrolled in the course.
 `users` → `sessions`, `otp_codes`, `enrollments`, `certificates`, `faculty_notes`.
 Public content lives in `courses`, `faculty`, `announcements`; enquiries in
 `enquiries`; structured fit-check answers and recommendations in
-`guidance_leads`; admission file metadata, checksums and review decisions in
-`student_documents` (one row per enrollment + document type). Money is stored as
+`guidance_leads`; weekly recurring classes in `class_sessions`; admission file
+metadata, checksums and review decisions in `student_documents` (one row per
+enrollment + document type). Money is stored as
 whole rupees (`amount_inr`); timestamps are ISO-8601 UTC strings. Courses are archived (`is_published = 0`) instead of being
 deleted so enrollment history stays intact.
 

@@ -106,7 +106,13 @@ export function createApp() {
         version: pkg.version,
         status: 'ok',
         endpoints: {
-          catalog: ['GET /api/courses', 'GET /api/courses/:id', 'GET /api/faculty', 'GET /api/announcements'],
+          catalog: [
+            'GET /api/courses',
+            'GET /api/courses/:id',
+            'GET /api/faculty',
+            'GET /api/announcements',
+            'GET /api/timetable',
+          ],
           legal: ['GET /api/legal'],
           public: [
             'POST /api/enrollments',
@@ -127,8 +133,8 @@ export function createApp() {
             'POST /api/guidance/leads',
           ],
           auth: ['POST /api/auth/login', 'POST /api/auth/otp/request', 'POST /api/auth/otp/verify', 'GET /api/auth/me', 'POST /api/auth/logout'],
-          student: ['GET /api/student/dashboard', 'GET /api/student/enrollments', 'GET /api/student/notes', 'GET /api/student/certificates', 'POST /api/student/certificates'],
-          faculty: ['GET /api/faculty/profile', 'GET /api/faculty/summary', 'GET /api/faculty/notes', 'POST /api/faculty/notes', 'GET /api/faculty/students'],
+          student: ['GET /api/student/dashboard', 'GET /api/student/enrollments', 'GET /api/student/notes', 'GET /api/student/timetable', 'GET /api/student/certificates', 'POST /api/student/certificates'],
+          faculty: ['GET /api/faculty/profile', 'GET /api/faculty/summary', 'GET /api/faculty/notes', 'POST /api/faculty/notes', 'GET /api/faculty/timetable', 'GET /api/faculty/students'],
           admin: [
             'GET /api/admin/summary',
             'GET /api/admin/database',
@@ -137,6 +143,10 @@ export function createApp() {
             'GET /api/admin/documents',
             'GET /api/admin/documents/:id/file',
             'PATCH /api/admin/documents/:id',
+            'GET /api/admin/timetable',
+            'POST /api/admin/timetable',
+            'PATCH /api/admin/timetable/:id',
+            'DELETE /api/admin/timetable/:id',
             'GET /api/admin/enquiries',
             'POST /api/admin/courses',
             'PATCH /api/admin/courses/:id',

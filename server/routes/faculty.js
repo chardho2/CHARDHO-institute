@@ -5,6 +5,7 @@ import { ApiError } from '../lib/errors.js';
 import { validate } from '../middleware/validate.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import {
+  serializeClassSession,
   serializeEnrollment,
   serializeNote,
   serializeUser,
@@ -36,6 +37,19 @@ function taughtCourses(name) {
   return all('SELECT * FROM courses WHERE instructor = ? ORDER BY sort_order', name);
 }
 
+function timetableForFaculty(name) {
+  return all(
+    `SELECT t.*, c.title AS course_title, c.instructor
+     FROM class_sessions t
+     JOIN courses c ON c.id = t.course_id
+     WHERE c.instructor = ? AND t.is_published = 1
+     ORDER BY c.sort_order,
+              CASE t.batch WHEN 'Morning' THEN 0 WHEN 'Evening' THEN 1 ELSE 2 END,
+              t.day_of_week, t.start_time`,
+    name,
+  );
+}
+
 router.get('/profile', (req, res) => {
   const directory = get('SELECT * FROM faculty WHERE user_id = ?', req.user.id);
   res.json({
@@ -57,6 +71,10 @@ router.get('/profile', (req, res) => {
       })),
     },
   });
+});
+
+router.get('/timetable', (req, res) => {
+  res.json({ data: timetableForFaculty(req.user.name).map(serializeClassSession) });
 });
 
 router.get('/summary', (req, res) => {

@@ -190,3 +190,24 @@ CREATE TABLE IF NOT EXISTS student_documents (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_documents_enrollment_type ON student_documents(enrollment_id, doc_type);
 CREATE INDEX IF NOT EXISTS idx_documents_status ON student_documents(status, uploaded_at DESC);
+
+-- Recurring weekly class timetable. Batch is the morning/evening/weekend cohort;
+-- times are campus-local IST strings so they render without timezone math.
+CREATE TABLE IF NOT EXISTS class_sessions (
+  id           TEXT PRIMARY KEY,
+  course_id    TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  batch        TEXT NOT NULL CHECK (batch IN ('Morning', 'Evening', 'Weekend')),
+  day_of_week  INTEGER NOT NULL CHECK (day_of_week BETWEEN 1 AND 7),
+  start_time   TEXT NOT NULL,
+  end_time     TEXT NOT NULL,
+  room         TEXT NOT NULL,
+  title        TEXT NOT NULL,
+  is_published INTEGER NOT NULL DEFAULT 1,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL,
+  CHECK (end_time > start_time)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_class_sessions_slot
+  ON class_sessions(course_id, batch, day_of_week, start_time);
+CREATE INDEX IF NOT EXISTS idx_class_sessions_course
+  ON class_sessions(course_id, is_published, day_of_week, start_time);

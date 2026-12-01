@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Award,
   BookOpen,
+  CalendarDays,
   Copy,
   Download,
   FileText,
@@ -19,6 +20,7 @@ import { useAuth } from '../../context/AuthProvider';
 import { useToast } from '../../context/ToastProvider';
 import PortalLogin from '../../components/PortalLogin';
 import PortalShell from '../../components/PortalShell';
+import TimetableWeek from '../../components/TimetableWeek';
 import { Badge, Button, EmptyState, Select, Spinner, Stat } from '../../components/ui';
 
 function StudentDashboard({ user }) {
@@ -34,6 +36,7 @@ function StudentDashboard({ user }) {
   const certificates = data?.certificates || [];
   const enrollments = data?.enrollments || [];
   const notes = data?.notes || [];
+  const timetable = data?.timetable || [];
   const certCourseIds = new Set(certificates.map((certificate) => certificate.courseId));
   const eligible = enrollments.filter(
     (enrollment) => enrollment.status !== 'cancelled' && !certCourseIds.has(enrollment.courseId),
@@ -81,6 +84,7 @@ function StudentDashboard({ user }) {
   const tabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'courses', label: 'My courses', count: enrollments.length },
+    { id: 'timetable', label: 'Timetable', count: timetable.length },
     { id: 'notes', label: 'Faculty notes', count: notes.length },
     { id: 'certificates', label: 'Certificates', count: certificates.length },
   ];
@@ -112,8 +116,9 @@ function StudentDashboard({ user }) {
 
       {!dashboard.loading && data && tab === 'overview' && (
         <div className="space-y-5">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Enrolled programs" value={enrollments.length} hint="Across all batches" icon={BookOpen} />
+            <Stat label="Weekly classes" value={timetable.length} hint="Across your programmes" icon={CalendarDays} />
             <Stat label="Certificates" value={certificates.length} hint="Publicly verifiable" icon={Award} />
             <Stat label="Faculty notes" value={notes.length} hint="Published to your batch" icon={FileText} />
           </div>
@@ -251,6 +256,35 @@ function StudentDashboard({ user }) {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {!dashboard.loading && data && tab === 'timetable' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                Your weekly class timetable
+              </h2>
+              <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                Both morning and evening batches for your enrolled programs are shown. Your joining
+                slip confirms the batch assigned to you; times are IST.
+              </p>
+            </div>
+            <Button to="/timetable" variant="secondary" size="sm">
+              View all programs
+            </Button>
+          </div>
+          {timetable.length === 0 ? (
+            <EmptyState
+              icon={CalendarDays}
+              title="No timetable published yet"
+              description="Your batch schedule appears here once admissions publishes it. Call the desk on +91 94926 20142 to confirm timings."
+              action={<Button to="/courses" size="sm">Browse programs</Button>}
+            />
+          ) : (
+            <TimetableWeek sessions={timetable} showStatus />
+          )}
         </div>
       )}
 

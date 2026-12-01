@@ -6,6 +6,7 @@ import { validate } from '../middleware/validate.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import {
   serializeCertificate,
+  serializeClassSession,
   serializeEnrollment,
   serializeNote,
   serializeUser,
@@ -45,10 +46,27 @@ function notesForStudent(userId) {
   );
 }
 
+function timetableForStudent(userId) {
+  return all(
+    `SELECT t.*, c.title AS course_title, c.instructor
+     FROM class_sessions t
+     JOIN courses c ON c.id = t.course_id
+     WHERE t.is_published = 1
+       AND t.course_id IN (
+         SELECT course_id FROM enrollments WHERE user_id = ? AND status != 'cancelled'
+       )
+     ORDER BY c.sort_order,
+              CASE t.batch WHEN 'Morning' THEN 0 WHEN 'Evening' THEN 1 ELSE 2 END,
+              t.day_of_week, t.start_time`,
+    userId,
+  );
+}
+
 router.get('/dashboard', (req, res) => {
   const enrollments = myEnrollments(req.user.id);
   const certificates = myCertificates(req.user.id);
   const notes = notesForStudent(req.user.id);
+  const timetable = timetableForStudent(req.user.id);
   res.json({
     data: {
       user: serializeUser(req.user),
@@ -58,8 +76,13 @@ router.get('/dashboard', (req, res) => {
         ...serializeNote(note),
         courseTitle: note.course_title ?? null,
       })),
+      timetable: timetable.map(serializeClassSession),
     },
   });
+});
+
+router.get('/timetable', (req, res) => {
+  res.json({ data: timetableForStudent(req.user.id).map(serializeClassSession) });
 });
 
 router.get('/enrollments', (req, res) => {
