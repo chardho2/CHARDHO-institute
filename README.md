@@ -676,9 +676,10 @@ default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
   and never served inline. Metadata, SHA-256, reviewer and status live in the database;
   downloads require a student session or a seven-day token scoped to one
   enrollment. Rejection notes are required so applicants always see why.
-- Helmet is applied with a restrictive CSP (same-origin scripts, images and
-  connections; inline styles for the theme bootstrap; Google Fonts and the
-  Google Identity Services origin allowed only for the sign-in button).
+- Helmet is applied with a restrictive CSP (same-origin scripts, images, fonts
+  and connections; inline styles for the theme bootstrap; the Google Identity
+  Services origin allowed only for the sign-in button). Inter and Sora are
+  self-hosted, so loading a page makes no request to Google Fonts.
   `X-Frame-Options`/`frame-ancestors` are deliberately relaxed so the site can
   run inside hosted preview panels; add `frame-ancestors 'none'` and re-enable
   `frameguard` at the reverse proxy for production clickjacking protection.

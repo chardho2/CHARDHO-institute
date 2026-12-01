@@ -24,10 +24,9 @@ export function createApp() {
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
 
-  // The React bundle is served from this origin; the only third parties are
-  // Google Fonts and the Google Identity Services script behind the sign-in
-  // button. Everything else stays same-origin: no plugins, no cross-origin form
-  // posts. frame-ancestors is deliberately left out so the app can run inside
+  // The React bundle and its fonts are served from this origin; the only third
+  // party is the Google Identity Services script behind the sign-in button.
+  // Everything else stays same-origin: no plugins, no cross-origin form posts. frame-ancestors is deliberately left out so the app can run inside
   // hosted preview panels; add `frame-ancestors 'none'` at the reverse proxy if
   // clickjacking protection is required.
   app.use(
@@ -37,8 +36,8 @@ export function createApp() {
         directives: {
           defaultSrc: ["'self'"],
           scriptSrc: ["'self'", "'unsafe-inline'", 'https://accounts.google.com'],
-          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://accounts.google.com'],
-          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://accounts.google.com'],
+          fontSrc: ["'self'", 'data:'],
           imgSrc: ["'self'", 'data:', 'blob:', 'https://*.gstatic.com', 'https://accounts.google.com'],
           connectSrc: ["'self'", 'https://accounts.google.com', 'https://www.googleapis.com'],
           frameSrc: ["'self'", 'https://accounts.google.com'],

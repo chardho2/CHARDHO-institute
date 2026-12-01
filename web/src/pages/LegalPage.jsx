@@ -344,7 +344,7 @@ const CONTENT = {
           'Uploaded admission documents are checked by file signature (PDF, JPEG or PNG only), capped at 5 MB each, stored outside the public web root with restricted filesystem permissions, and served only through an authenticated download route that forces an attachment and disables caching. A document access token is scoped to one enrollment and expires after seven days.',
           'All database access uses prepared statements with Zod validation on every write.',
           'Rate limits protect the API, login and public forms; authenticated API responses are marked no-store so shared proxies cannot cache them.',
-          'A restrictive Content-Security-Policy limits scripts, styles and images to this origin and Google Fonts, and blocks plugins and cross-origin form posts. No-referrer, nosniff and a camera/microphone/geolocation permissions policy are sent with every response. Production deployments serve the site over HTTPS.',
+          'A restrictive Content-Security-Policy limits scripts, styles, fonts and images to this origin (plus Google Identity Services for the optional sign-in button), and blocks plugins and cross-origin form posts. No-referrer, nosniff and a camera/microphone/geolocation permissions policy are sent with every response. Production deployments serve the site over HTTPS.',
           'Every policy acceptance is written server-side with a timestamp and the policy version you saw; the browser cannot choose or backdate those values.',
           'Database files and the development JWT secret sit outside version control with restricted filesystem permissions; backups stay on campus-controlled storage.',
         ],
@@ -384,7 +384,7 @@ const CONTENT = {
           'sessionStorage keeps the portal Bearer token for the current tab; it clears when the tab closes or you sign out.',
           'localStorage remembers your light/dark theme choice.',
           'No advertising, profiling or third-party analytics cookies are used on this site.',
-          'Pages load fonts from Google Fonts; that request shares your IP address with Google. Host the fonts locally if that is not acceptable for your environment.',
+          'Fonts are served from this site itself; loading a page sends no font request to Google or any other third party.',
         ],
       },
       {

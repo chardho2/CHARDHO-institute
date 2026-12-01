@@ -69,7 +69,9 @@ test('the document shell carries metadata, fonts and the React mount point', () 
   assert.match(shell, /name="description"/);
   assert.match(shell, /rel="manifest"/);
   assert.match(shell, /apple-touch-icon/);
-  assert.match(shell, /Sora/, 'display font is loaded');
+  assert.match(css, /@fontsource-variable\/sora\/wght\.css/, 'display font is bundled');
+  assert.match(css, /Sora Variable/, 'display font family is applied');
+  assert.doesNotMatch(shell, /fonts\.googleapis\.com/, 'fonts are self-hosted, not fetched from Google');
   assert.match(shell, /<div id="root"/);
   assert.match(shell, /src="\/src\/main\.jsx"/);
   assert.match(shell, /localStorage\.getItem\('chardho\.theme'\)/, 'theme is applied before first paint');
