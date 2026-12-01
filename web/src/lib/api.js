@@ -24,6 +24,10 @@ let memoryToken = null;
 function readWindowToken() {
   try {
     if (typeof window === 'undefined') return null;
+    // A window-level copy also covers bundlers/preview hosts that evaluate the
+    // API module more than once: every copy reads the same window object.
+    const direct = window.__chardhoSessionToken;
+    if (typeof direct === 'string' && direct) return direct;
     const name = String(window.name || '');
     if (!name.startsWith(WINDOW_TOKEN_PREFIX)) return null;
     return name.slice(WINDOW_TOKEN_PREFIX.length) || null;
@@ -35,6 +39,7 @@ function readWindowToken() {
 function writeWindowToken(value) {
   try {
     if (typeof window === 'undefined') return;
+    window.__chardhoSessionToken = value || null;
     const name = String(window.name || '');
     // Never overwrite a window name owned by another app.
     if (value) window.name = `${WINDOW_TOKEN_PREFIX}${value}`;
@@ -75,7 +80,7 @@ export function clearToken() {
   setToken(null);
 }
 
-export const CLIENT_BUILD = 'web-2026-12-01';
+export const CLIENT_BUILD = 'web-2026-12-02b';
 
 async function request(path, { method = 'GET', body, auth = true, timeout = 15000 } = {}) {
   const headers = { accept: 'application/json', 'x-chardho-client': CLIENT_BUILD };
