@@ -6,7 +6,7 @@ import {
   Check,
   CircleDollarSign,
   Database,
-  Eye,
+  Download,
   FileCheck2,
   Inbox,
   MessageCircle,
@@ -258,7 +258,13 @@ function AdminDashboard({ user }) {
       if (!response.ok) throw new Error('Could not open that document.');
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = document.originalName || 'admission-document';
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
       push(error.message, 'error');
@@ -648,8 +654,8 @@ function AdminDashboard({ user }) {
                     onClick={() => viewDocument(document)}
                     disabled={busy === `doc:${document.id}`}
                   >
-                    {busy === `doc:${document.id}` ? <Spinner /> : <Eye className="h-3.5 w-3.5" />}
-                    View
+                    {busy === `doc:${document.id}` ? <Spinner /> : <Download className="h-3.5 w-3.5" />}
+                    Download
                   </Button>
                   <Button
 

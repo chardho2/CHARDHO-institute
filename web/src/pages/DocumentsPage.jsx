@@ -4,7 +4,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock3,
-  Eye,
+  Download,
   FileCheck2,
   FileText,
   GraduationCap,
@@ -211,7 +211,7 @@ function DocumentCard({ entry, document, busy, onUpload, onRemove, onView, optio
             {document && (
               <>
                 <Button type="button" size="sm" variant="ghost" onClick={onView} disabled={busy}>
-                  <Eye className="h-3.5 w-3.5" /> View
+                  <Download className="h-3.5 w-3.5" /> Download
                 </Button>
                 <Button
                   type="button"
@@ -354,7 +354,13 @@ export default function DocumentsPage() {
     try {
       const blob = await documentsApi.file(activeToken, document.id);
       const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = document.originalName || 'admission-document';
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (err) {
       push(err.message, 'error');
