@@ -1650,10 +1650,11 @@ export default function AdminPortal() {
       <PortalLogin
         role="admin"
         title="Full control of the Hindupur campus."
-        subtitle="Administrator sign-in requires the campus password and the director’s office PIN."
+        subtitle="Administrator sign-in requires the campus password or OTP plus the director’s office PIN."
         icon={ShieldCheck}
         bullets={['Enrollment verification queue', 'Catalog & certificate control', 'Live revenue and database health']}
         demo={{ identifier: 'admin@chardho.com', password: 'admin123', pin: '5152' }}
+        allowOtp
       />
     );
   }

@@ -98,6 +98,10 @@ export const config = Object.freeze({
   demoMode: bool(process.env.DEMO_MODE, !isProduction),
   demoOtp: process.env.DEMO_OTP || '515201',
 
+  // Google Identity Services client ID (public). When set, the login screen
+  // offers "Continue with Google" and the API verifies the returned ID token.
+  googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
+
   // Canonical public origin used in certificate QR codes. Falls back to the
   // request host, which is correct for same-origin deployments.
   publicSiteUrl: (process.env.PUBLIC_SITE_URL || '').replace(/\/$/, ''),

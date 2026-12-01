@@ -24,23 +24,24 @@ export function createApp() {
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
 
-  // The React bundle is served from this origin and the only third party is
-  // A restrictive CSP: scripts/styles only from this origin (plus the inline theme
-  // bootstrap and Google Fonts), images from this origin/data/blob, no plugins and
-  // no cross-origin form posts. frame-ancestors is deliberately left out so the
-  // app can run inside hosted preview panels; add `frame-ancestors 'none'` at the
-  // reverse proxy if clickjacking protection is required.
+  // The React bundle is served from this origin; the only third parties are
+  // Google Fonts and the Google Identity Services script behind the sign-in
+  // button. Everything else stays same-origin: no plugins, no cross-origin form
+  // posts. frame-ancestors is deliberately left out so the app can run inside
+  // hosted preview panels; add `frame-ancestors 'none'` at the reverse proxy if
+  // clickjacking protection is required.
   app.use(
     helmet({
       contentSecurityPolicy: {
         useDefaults: false,
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'", "'unsafe-inline'"],
-          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          scriptSrc: ["'self'", "'unsafe-inline'", 'https://accounts.google.com'],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://accounts.google.com'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
-          imgSrc: ["'self'", 'data:', 'blob:'],
-          connectSrc: ["'self'"],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https://*.gstatic.com', 'https://accounts.google.com'],
+          connectSrc: ["'self'", 'https://accounts.google.com', 'https://www.googleapis.com'],
+          frameSrc: ["'self'", 'https://accounts.google.com'],
           workerSrc: ["'self'", 'blob:'],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
@@ -50,6 +51,9 @@ export function createApp() {
       },
       crossOriginEmbedderPolicy: false,
       crossOriginResourcePolicy: { policy: 'cross-origin' },
+      // Google's sign-in flow can use a popup; keep that opener alive while
+      // still isolating the app from unrelated windows.
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
       frameguard: false,
     }),
   );

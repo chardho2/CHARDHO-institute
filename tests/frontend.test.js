@@ -297,6 +297,60 @@ test('the whole website is behind a campus login gate', () => {
   assert.match(serverApp, /app\.get\('\/api\/health'/);
 });
 
+test('Google and OTP sign-in are available for campus accounts', () => {
+  const login = pages.Login;
+  const google = read('web/src/components/GoogleSignIn.jsx');
+  const authProvider = read('web/src/context/AuthProvider.jsx');
+  const portalLogin = read('web/src/components/PortalLogin.jsx');
+  const authRoutes = read('server/routes/auth.js');
+  const googleLib = read('server/lib/google.js');
+  const serverApp = read('server/app.js');
+  const env = read('.env.example');
+
+  assert.match(login, /<GoogleSignIn onCredential=\{handleGoogle\} \/>/);
+  assert.match(login, /role !== 'admin' && <GoogleSignIn/);
+  assert.match(login, /loginWithGoogle/);
+  assert.match(login, /requestOtp\(\{ identifier: identifier\.trim\(\), role \}\)/);
+  assert.match(login, /role,\s*pin: pin\.trim\(\),/);
+  assert.match(login, /site-otp-pin/);
+  assert.match(login, /OTP login/);
+  assert.doesNotMatch(login, /role === 'student' && \(\s*<div[^>]*aria-label="Sign-in method"/);
+  assert.match(portalLogin, /requestOtp\(\{ identifier: identifier\.trim\(\), role \}\)/);
+  assert.match(portalLogin, /pin: pin\.trim\(\),/);
+  assert.match(portalLogin, /login-otp-pin/);
+  assert.match(read('web/src/pages/portals/FacultyPortal.jsx'), /allowOtp/);
+  assert.match(read('web/src/pages/portals/AdminPortal.jsx'), /allowOtp/);
+
+  assert.match(google, /\/api\/auth\/google\/config/);
+  assert.match(google, /https:\/\/accounts\.google\.com\/gsi\/client/);
+  assert.match(google, /google\.accounts\.id\.initialize/);
+  assert.match(google, /google\.accounts\.id\.renderButton/);
+  assert.match(google, /client_id: config\.clientId/);
+  assert.match(google, /onCredential\(response\.credential\)/);
+  assert.doesNotMatch(google, /client_secret|clientSecret/i);
+
+  assert.match(authProvider, /loginWithGoogle/);
+  assert.match(authProvider, /\/api\/auth\/google/);
+  assert.match(authProvider, /role = 'student'/);
+
+  assert.match(authRoutes, /router\.get\('\/google\/config'/);
+  assert.match(authRoutes, /router\.post\('\/google'/);
+  assert.match(authRoutes, /verifyGoogleIdToken/);
+  assert.match(authRoutes, /google_admin_requires_pin/);
+  assert.match(authRoutes, /account_not_provisioned/);
+  assert.match(authRoutes, /role: z\.enum\(\['student', 'faculty', 'admin'\]\)\.default\('student'\)/);
+
+  assert.match(googleLib, /oauth2\.googleapis\.com\/tokeninfo/);
+  assert.match(googleLib, /profile\.aud !== clientId/);
+  assert.match(googleLib, /email_verified/);
+  assert.match(googleLib, /profile\.iss/);
+  assert.match(googleLib, /AbortController/);
+
+  assert.match(serverApp, /https:\/\/accounts\.google\.com/);
+  assert.match(serverApp, /frameSrc: \["'self'", 'https:\/\/accounts\.google\.com'\]/);
+  assert.match(env, /GOOGLE_CLIENT_ID/);
+});
+
 test('accessibility and touch ergonomics are built in', () => {
   const layout = read('web/src/components/Layout.jsx');
   const ui = read('web/src/components/ui.jsx');

@@ -347,6 +347,7 @@ export default function FacultyPortal() {
         icon={Users}
         bullets={['Publish study notes to batches', 'See assigned programs & students', 'Campus announcements']}
         demo={{ identifier: 'faculty@chardho.com', password: 'mentor123' }}
+        allowOtp
       />
     );
   }

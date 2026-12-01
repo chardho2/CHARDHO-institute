@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../context/AuthProvider';
 import { useToast } from '../context/ToastProvider';
 import { Button, Field, Input, Spinner } from '../components/ui';
+import GoogleSignIn from '../components/GoogleSignIn';
 import { cx } from '../lib/format';
 
 const roles = [
@@ -57,7 +58,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { push } = useToast();
-  const { login, requestOtp, loginWithOtp } = useAuth();
+  const { login, loginWithGoogle, requestOtp, loginWithOtp } = useAuth();
   const [role, setRole] = useState('student');
   const [mode, setMode] = useState('password');
   const [identifier, setIdentifier] = useState('');
@@ -92,11 +93,14 @@ export default function LoginPage() {
     setPin('');
   };
 
-  const completed = (signedInUser) => {
-    const target = destinationFor(role, location.pathname, location.search);
-    push(`Welcome back, ${signedInUser?.name || 'friend'}.`, 'success');
-    navigate(target, { replace: true });
-  };
+  const completed = useCallback(
+    (signedInUser, effectiveRole = role) => {
+      const target = destinationFor(effectiveRole, location.pathname, location.search);
+      push(`Welcome back, ${signedInUser?.name || 'friend'}.`, 'success');
+      navigate(target, { replace: true });
+    },
+    [role, location.pathname, location.search, navigate, push],
+  );
 
   const handlePassword = async (event) => {
     event.preventDefault();
@@ -122,7 +126,7 @@ export default function LoginPage() {
     setError(null);
     setBusy(true);
     try {
-      const payload = await requestOtp(identifier.trim());
+      const payload = await requestOtp({ identifier: identifier.trim(), role });
       setDemoCode(payload?.data?.demoCode || null);
       setOtpStep('verify');
       push(payload.message || 'If that account exists, an OTP has been sent.', 'info');
@@ -138,7 +142,12 @@ export default function LoginPage() {
     setError(null);
     setBusy(true);
     try {
-      const payload = await loginWithOtp({ identifier: identifier.trim(), code: code.trim() });
+      const payload = await loginWithOtp({
+        identifier: identifier.trim(),
+        code: code.trim(),
+        role,
+        pin: pin.trim(),
+      });
       completed(payload);
     } catch (err) {
       setError(err.message);
@@ -146,6 +155,22 @@ export default function LoginPage() {
       setBusy(false);
     }
   };
+
+  const handleGoogle = useCallback(
+    async (credential) => {
+      setError(null);
+      setBusy(true);
+      try {
+        const signedInUser = await loginWithGoogle(credential);
+        completed(signedInUser, signedInUser?.role || role);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [loginWithGoogle, completed, role],
+  );
 
   return (
     <div className="relative min-h-dvh overflow-hidden bg-ink-950 text-white">
@@ -279,8 +304,7 @@ export default function LoginPage() {
 
             <p className="mt-2 text-center text-[10px] text-slate-500">{activeRole.blurb}</p>
 
-            {role === 'student' && (
-              <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1" role="tablist" aria-label="Sign-in method">
+            <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1" role="tablist" aria-label="Sign-in method">
                 <button
                   type="button"
                   role="tab"
@@ -307,8 +331,7 @@ export default function LoginPage() {
                   <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
                   OTP login
                 </button>
-              </div>
-            )}
+            </div>
 
             {mode === 'password' && (
               <form onSubmit={handlePassword} className="mt-4 space-y-3.5">
@@ -365,16 +388,16 @@ export default function LoginPage() {
             {mode === 'otp' && otpStep === 'request' && (
               <form onSubmit={handleRequestOtp} className="mt-4 space-y-3.5">
                 <Field
-                  label="Registered mobile or student email"
+                  label={role === 'student' ? 'Registered mobile, email or roll number' : 'Campus email'}
                   htmlFor="site-otp-identifier"
-                  hint="A 6-digit code is sent to the number on record. The published demo code works in demo mode."
+                  hint="A 6-digit code is generated for the contact on record. The published demo code works in demo mode."
                 >
                   <Input
                     id="site-otp-identifier"
                     value={identifier}
                     onChange={(event) => setIdentifier(event.target.value)}
                     autoComplete="username"
-                    placeholder="student@chardho.com or HDP-2026-104"
+                    placeholder={role === 'student' ? 'student@chardho.com or HDP-2026-104' : 'you@chardho.com'}
                     required
                   />
                 </Field>
@@ -420,6 +443,21 @@ export default function LoginPage() {
                     Use demo code {demoCode}
                   </button>
                 )}
+                {role === 'admin' && (
+                  <Field label="Campus PIN" htmlFor="site-otp-pin" hint="Required for administrator OTP sign-in.">
+                    <Input
+                      id="site-otp-pin"
+                      type="password"
+                      inputMode="numeric"
+                      value={pin}
+                      onChange={(event) => setPin(event.target.value)}
+                      autoComplete="one-time-code"
+                      placeholder="4-digit PIN"
+                      maxLength={8}
+                      required
+                    />
+                  </Field>
+                )}
                 {error && (
                   <p role="alert" className="rounded-xl bg-rose-500/10 px-3 py-2 text-[11px] font-semibold text-rose-700">
                     {error}
@@ -443,6 +481,8 @@ export default function LoginPage() {
                 </button>
               </form>
             )}
+
+            {role !== 'admin' && <GoogleSignIn onCredential={handleGoogle} />}
 
             <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">

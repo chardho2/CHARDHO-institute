@@ -10,6 +10,7 @@ import { authenticate } from '../middleware/auth.js';
 import { verifyPassword } from '../lib/passwords.js';
 import { issueToken, revokeSession } from '../lib/tokens.js';
 import { createOtp, verifyOtp } from '../lib/otp.js';
+import { verifyGoogleIdToken } from '../lib/google.js';
 import { serializeUser } from '../lib/serialize.js';
 
 const router = Router();
@@ -23,11 +24,18 @@ const loginSchema = z.object({
 
 const otpRequestSchema = z.object({
   identifier: z.string().trim().min(3).max(160),
+  role: z.enum(['student', 'faculty', 'admin']).default('student'),
 });
 
 const otpVerifySchema = z.object({
   identifier: z.string().trim().min(3).max(160),
   code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+  role: z.enum(['student', 'faculty', 'admin']).default('student'),
+  pin: z.string().trim().max(12).optional(),
+});
+
+const googleSchema = z.object({
+  credential: z.string().trim().min(20).max(8192),
 });
 
 function safeCompare(a, b) {
@@ -82,10 +90,10 @@ router.post('/login', authLimiter, validate({ body: loginSchema }), (req, res) =
 
 // ------------------------------------------------------------------ OTP login
 router.post('/otp/request', authLimiter, validate({ body: otpRequestSchema }), (req, res) => {
-  const user = findUser('student', req.body.identifier);
+  const user = findUser(req.body.role, req.body.identifier);
   const generic = {
-    data: { sent: true, channel: 'sms', expiresInSeconds: 600 },
-    message: 'If that account exists, a 6-digit OTP has been sent to its registered mobile number.',
+    data: { sent: true, channel: 'registered_contact', expiresInSeconds: 600 },
+    message: 'If an active account matches those details, a 6-digit OTP has been generated for the contact on record.',
   };
 
   if (!user || !user.is_active) return res.json(generic);
@@ -94,7 +102,7 @@ router.post('/otp/request', authLimiter, validate({ body: otpRequestSchema }), (
   if (!config.isProduction) {
     console.log(`[otp] Login code for ${user.email}: ${code}`);
   }
-  // The institute's SMS/WhatsApp gateway plugs in here. In demo mode the code
+  // The institute's SMS/email gateway plugs in here. In demo mode the code
   // is returned so the published demo flow keeps working without an SMS bill.
   if (config.demoMode) {
     generic.data.demoCode = code;
@@ -104,10 +112,14 @@ router.post('/otp/request', authLimiter, validate({ body: otpRequestSchema }), (
 });
 
 router.post('/otp/verify', authLimiter, validate({ body: otpVerifySchema }), (req, res) => {
-  const { identifier, code } = req.body;
-  const user = findUser('student', identifier);
+  const { identifier, code, role, pin } = req.body;
+  const user = findUser(role, identifier);
   if (!user || !user.is_active) {
-    throw ApiError.unauthorized('No active student account matches those details');
+    throw ApiError.unauthorized('No active account matches those details');
+  }
+
+  if (role === 'admin' && !safeCompare(pin ?? '', config.adminPin)) {
+    throw new ApiError(401, 'pin_required', 'Enter the correct Hindupur campus PIN');
   }
 
   const result = verifyOtp(user.id, code, 'login');
@@ -119,6 +131,46 @@ router.post('/otp/verify', authLimiter, validate({ body: otpVerifySchema }), (re
   }
 
   res.json({ data: loginResponse(req, user), message: `Welcome back, ${user.name}` });
+});
+
+// ----------------------------------------------------------------- Google
+router.get('/google/config', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    data: {
+      enabled: Boolean(config.googleClientId),
+      clientId: config.googleClientId || null,
+    },
+  });
+});
+
+router.post('/google', authLimiter, validate({ body: googleSchema }), async (req, res, next) => {
+  try {
+    const profile = await verifyGoogleIdToken(req.body.credential, {
+      clientId: config.googleClientId,
+    });
+    const user = get('SELECT * FROM users WHERE email = ? COLLATE NOCASE', profile.email);
+    if (!user || !user.is_active) {
+      throw new ApiError(
+        403,
+        'account_not_provisioned',
+        'No active Chardho account uses that Google email. Ask the campus office to add it.',
+      );
+    }
+    if (user.role === 'admin') {
+      throw new ApiError(
+        403,
+        'google_admin_requires_pin',
+        'Administrator accounts must sign in with a password and the campus PIN.',
+      );
+    }
+    res.json({
+      data: loginResponse(req, user),
+      message: `Signed in with Google as ${user.name}`,
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // --------------------------------------------------------------------- Me/logout

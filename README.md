@@ -17,7 +17,8 @@ verify or reject.
 - **Backend:** Express 4, Zod validation on every write
 - **Database:** SQLite (single file, WAL mode, 13 tables)
 - **Auth:** bcrypt password hashes + JWT access tokens with revocable sessions,
-  HMAC-hashed OTPs, campus PIN for admin
+  Google Identity Services sign-in, HMAC-hashed OTPs for students/faculty/admin,
+  campus PIN for administrators
 - **Serving:** Express serves the Vite build (`web/site`) with SPA fallback, so
   `/courses/fs-web`, `/verify` and `/portal/student` are real URLs
 
@@ -48,8 +49,12 @@ program), demo enrollments, certificates and accounts.
 | Portal  | Email                 | Password     | Extra                                 |
 | ------- | --------------------- | ------------ | ------------------------------------- |
 | Student | `student@chardho.com` | `student123` | Roll ID `HDP-2026-104`, OTP `515201`  |
-| Faculty | `faculty@chardho.com` | `mentor123`  | Assigned to the Full-Stack programs   |
-| Admin   | `admin@chardho.com`   | `admin123`   | Campus PIN `5152`                     |
+| Faculty | `faculty@chardho.com` | `mentor123`  | OTP `515201`                          |
+| Admin   | `admin@chardho.com`   | `admin123`   | Campus PIN `5152`, OTP `515201` + PIN |
+
+Google sign-in is **not** enabled until `GOOGLE_CLIENT_ID` is configured. It maps
+a verified Google email to an existing student or faculty account; demo
+`@chardho.com` addresses need matching Google identities to use it.
 
 These accounts are **not created when `NODE_ENV=production`** unless
 `DEMO_MODE=false` is explicitly overridden. See [Going to production](#going-to-production).
@@ -345,8 +350,8 @@ server timestamp and policy version, which the admin portal shows on enrollment,
 enquiry and guidance cards. `server/db.js` migrates existing databases with
 `ensureColumn` so history is preserved (legacy rows show “consent not recorded”).
 
-The site sends a restrictive CSP (same-origin scripts/images, inline styles,
-Google Fonts only), `nosniff`, `no-referrer`, a permissions policy, no
+The site sends a restrictive CSP (same-origin by default, inline styles, Google
+Fonts and Google Identity Services for sign-in), `nosniff`, `no-referrer`, a permissions policy, no
 cross-domain policy files and `Cache-Control: no-store` on authenticated API
 responses. Framing stays available for hosted previews; add
 `frame-ancestors 'none'` at the reverse proxy in production.
@@ -375,8 +380,10 @@ shell; the API gate rejects unauthenticated calls with `401 unauthorized`.
 | ------ | ---- | ----------- |
 | `GET` | `/api/health` | Liveness + database check (uptime monitors) |
 | `POST` | `/api/auth/login` | Password + optional admin PIN |
-| `POST` | `/api/auth/otp/request` | Send a student OTP |
-| `POST` | `/api/auth/otp/verify` | Exchange an OTP for a session |
+| `POST` | `/api/auth/otp/request` | Generate an OTP for a student, faculty or admin account |
+| `POST` | `/api/auth/otp/verify` | Exchange an OTP for a session (admin also supplies PIN) |
+| `GET` | `/api/auth/google/config` | Public Google client configuration/availability |
+| `POST` | `/api/auth/google` | Verify a Google ID token and open an existing account |
 | `POST` | `/api/documents/session` | Reopen an applicant document session with `{ reference, phone }` |
 | `GET` | `/api/certificates/:credentialId/qr?format=svg\|png` | QR image embedded by `<img>`/PDF; contains only the verification URL |
 | `GET`/`POST`/`DELETE` | `/api/documents...` | Requires its own enrollment document token or a student session |
@@ -469,14 +476,25 @@ curl -X POST localhost:3000/api/documents \
 | Method | Path | Description |
 | ------ | ---- | ----------- |
 | `POST` | `/api/auth/login` | `{ role, identifier, password, pin? }` |
-| `POST` | `/api/auth/otp/request` | `{ identifier }` (email or roll ID) |
-| `POST` | `/api/auth/otp/verify` | `{ identifier, code }` |
+| `POST` | `/api/auth/otp/request` | `{ identifier, role? }` — student, faculty or admin |
+| `POST` | `/api/auth/otp/verify` | `{ identifier, code, role?, pin? }` — admin also needs the PIN |
+| `GET` | `/api/auth/google/config` | `{ enabled, clientId }` for the browser button |
+| `POST` | `/api/auth/google` | `{ credential }` — verified Google ID token |
 | `GET` | `/api/auth/me` | Current user (Bearer token) |
 | `POST` | `/api/auth/logout` | Revokes the session |
 
-`identifier` may be an email or, for students, a roll ID. Admin login also
-requires the campus `pin`. Demo mode returns `demoCode` from the OTP request so
-the published demo can be exercised without an SMS gateway.
+`identifier` may be an email or, for students, a roll ID. Administrators need
+the campus `pin` for password and OTP sign-in, and cannot use Google sign-in.
+Demo mode returns `demoCode` from the OTP request so the published demo can be
+exercised without an SMS provider.
+
+Google sign-in requires `GOOGLE_CLIENT_ID` (a public Web application OAuth
+client ID) and that the Google account's verified email matches an existing
+student or faculty row. The browser receives a Google ID token and the server
+verifies it with Google's tokeninfo endpoint; no Google client secret or access
+tokens are stored. Add the site origins to **Authorized JavaScript origins** in
+Google Cloud Console. Admin accounts are deliberately rejected and must use
+password + PIN.
 
 ### Student (`role: student`)
 
@@ -560,6 +578,7 @@ Copy `.env.example` → `.env`. Key variables:
 | `JWT_SECRET` | dev auto-generated | **Required** (16+ chars) in production |
 | `JWT_EXPIRES_IN` | `12h` | |
 | `ADMIN_PIN` | `5152` | Second factor on the admin login form |
+| `GOOGLE_CLIENT_ID` | unset | Public OAuth client ID; enables Google sign-in |
 | `DB_PATH` | `server/data/chardho.db` | Must be on persistent storage |
 | `PUBLIC_SITE_URL` | request host | Canonical origin printed inside certificate QR codes |
 | `DEMO_MODE` | `true` in dev, `false` in prod | Demo accounts + OTP echo |
@@ -580,6 +599,13 @@ default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
   expired rows are purged at boot.
 - Role-based middleware guards `/api/student`, `/api/faculty`, `/api/admin`;
   students can only read their own records and faculty only their own notes.
+- Google sign-in accepts only ID tokens minted for this site's client ID, from
+  `accounts.google.com`, with a verified, unexpired email that matches an
+  existing account. It never accepts Google access tokens and never creates
+  accounts. Administrators cannot use Google sign-in.
+- OTPs are HMAC-hashed, expire in 10 minutes and allow 5 attempts. Admin OTP
+  verification also requires the campus PIN. Codes are returned only in demo
+  mode; production needs an SMS/email delivery gateway.
 - All writes are validated with Zod and use prepared SQL statements.
 - The whole site is gated: `server/app.js` runs `authenticate` across `/api`
   after the auth and document routers, so catalog, guidance, verification and
@@ -594,7 +620,8 @@ default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
   downloads require a student session or a seven-day token scoped to one
   enrollment. Rejection notes are required so applicants always see why.
 - Helmet is applied with a restrictive CSP (same-origin scripts, images and
-  connections; inline styles for the theme bootstrap; Google Fonts allowed).
+  connections; inline styles for the theme bootstrap; Google Fonts and the
+  Google Identity Services origin allowed only for the sign-in button).
   `X-Frame-Options`/`frame-ancestors` are deliberately relaxed so the site can
   run inside hosted preview panels; add `frame-ancestors 'none'` and re-enable
   `frameguard` at the reverse proxy for production clickjacking protection.
@@ -647,7 +674,8 @@ npm test        # runs a Vite build first, then the suites
 
 - `tests/api.test.js` — health, catalog/filters, database inventory, enrollment
   fee integrity, validation, contact, certificate verification/revocation,
-  password + OTP login, logout revocation, student/faculty/admin RBAC, course
+  password + OTP login for all roles, Google token validation, logout revocation,
+  student/faculty/admin RBAC, course
   CRUD, announcements, admin metrics, error envelopes, and the React build being
   served with SPA fallback (including immutable asset caching), plus document
   upload signature checks, token scoping, rejection reasons and admin review.
@@ -678,9 +706,10 @@ npm run create-admin -- <email> <password>
 - **Payments:** enrollment records a seat reservation with a `pending` status;
   connect Razorpay/Stripe and set `verified` from the webhook (the admin endpoint
   already allows it).
-- **SMS/email delivery:** `POST /api/auth/otp/request` generates and logs the
-  code; plug in an SMS provider there. Contact/enrollment notifications are
-  stored but not sent.
+- **SMS/email delivery:** `POST /api/auth/otp/request` generates, hashes and logs
+  the code; plug in an SMS or email provider there to deliver it. Google
+  sign-in works without a delivery provider. Contact/enrollment notifications
+  are stored but not sent.
 - **Multi-instance scaling / managed database:** SQLite and in-memory rate
   limits assume one process. Migrate to Postgres + a shared limiter store when
   you need horizontal scaling.

@@ -62,7 +62,7 @@ export default function PortalLogin({
     setError(null);
     setBusy(true);
     try {
-      const payload = await requestOtp(identifier.trim());
+      const payload = await requestOtp({ identifier: identifier.trim(), role });
       setDemoCode(payload?.data?.demoCode || null);
       setOtpStep('verify');
       push(payload.message || 'If that account exists, an OTP has been sent.', 'info');
@@ -78,7 +78,12 @@ export default function PortalLogin({
     setError(null);
     setBusy(true);
     try {
-      const payload = await loginWithOtp({ identifier: identifier.trim(), code: code.trim() });
+      const payload = await loginWithOtp({
+        identifier: identifier.trim(),
+        code: code.trim(),
+        role,
+        pin: pin.trim(),
+      });
       completed(payload);
     } catch (err) {
       setError(err.message);
@@ -136,7 +141,7 @@ export default function PortalLogin({
                 Sign in
               </h1>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {role === 'admin' ? 'Password + campus PIN required' : 'Use your campus credentials'}
+                {role === 'admin' ? 'Password or OTP + campus PIN required' : 'Use your campus credentials'}
               </p>
             </div>
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500/10 text-brand-600 dark:text-accent-400">
@@ -236,16 +241,16 @@ export default function PortalLogin({
           {mode === 'otp' && otpStep === 'request' && (
             <form onSubmit={handleRequestOtp} className="space-y-4" noValidate>
               <Field
-                label="Registered mobile or student email"
+                label={role === 'student' ? 'Registered mobile, email or roll number' : 'Campus email'}
                 htmlFor="otp-identifier"
-                hint="A 6-digit code is sent to the number on record. In demo mode it is shown here."
+                hint="A 6-digit code is generated for the contact on record. In demo mode it is shown here."
               >
                 <Input
                   id="otp-identifier"
                   value={identifier}
                   onChange={(event) => setIdentifier(event.target.value)}
                   autoComplete="username"
-                  placeholder="student@chardho.com"
+                  placeholder={demo.identifier}
                   required
                 />
               </Field>
@@ -281,6 +286,21 @@ export default function PortalLogin({
                   required
                 />
               </Field>
+              {role === 'admin' && (
+                <Field label="Campus PIN" htmlFor="login-otp-pin" hint="Required for administrator OTP sign-in.">
+                  <Input
+                    id="login-otp-pin"
+                    type="password"
+                    inputMode="numeric"
+                    value={pin}
+                    onChange={(event) => setPin(event.target.value)}
+                    autoComplete="one-time-code"
+                    placeholder="4-digit PIN"
+                    maxLength={8}
+                    required
+                  />
+                </Field>
+              )}
               {demoCode && (
                 <button
                   type="button"

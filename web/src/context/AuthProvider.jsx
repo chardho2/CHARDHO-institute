@@ -74,14 +74,23 @@ export function AuthProvider({ children }) {
     [finishLogin],
   );
 
-  const requestOtp = useCallback(async (identifier) => {
-    const payload = await api.post('/api/auth/otp/request', { identifier });
+  const loginWithGoogle = useCallback(
+    async (credential) => {
+      const payload = await api.post('/api/auth/google', { credential });
+      return finishLogin(payload.data);
+    },
+    [finishLogin],
+  );
+
+  const requestOtp = useCallback(async (input) => {
+    const body = typeof input === 'string' ? { identifier: input } : input;
+    const payload = await api.post('/api/auth/otp/request', body);
     return payload;
   }, []);
 
   const loginWithOtp = useCallback(
-    async ({ identifier, code }) => {
-      const payload = await api.post('/api/auth/otp/verify', { identifier, code });
+    async ({ identifier, code, role = 'student', pin }) => {
+      const payload = await api.post('/api/auth/otp/verify', { identifier, code, role, pin });
       return finishLogin(payload.data);
     },
     [finishLogin],
@@ -104,11 +113,12 @@ export function AuthProvider({ children }) {
       ready,
       isAuthenticated: Boolean(user),
       login,
+      loginWithGoogle,
       loginWithOtp,
       requestOtp,
       logout,
     }),
-    [user, token, ready, login, loginWithOtp, requestOtp, logout],
+    [user, token, ready, login, loginWithGoogle, loginWithOtp, requestOtp, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

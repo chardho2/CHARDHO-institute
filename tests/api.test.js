@@ -7,6 +7,7 @@ import config from '../server/config.js';
 import { seedDatabase, DEMO_ACCOUNTS } from '../server/seed.js';
 import { closeDatabase } from '../server/db.js';
 import { certificateVerificationUrl } from '../server/lib/certificates.js';
+import { verifyGoogleIdToken } from '../server/lib/google.js';
 
 let server;
 let baseUrl;
@@ -602,6 +603,121 @@ test('OTP login works in demo mode and rejects wrong codes', async () => {
   });
   assert.equal(ok.status, 200);
   assert.ok(ok.body.data.token);
+});
+
+test('OTP login also works for faculty and PIN-protected administrators', async () => {
+  const facultyRequest = await api('/api/auth/otp/request', {
+    method: 'POST',
+    body: { identifier: DEMO_ACCOUNTS.faculty.email, role: 'faculty' },
+  });
+  assert.equal(facultyRequest.status, 200);
+  assert.ok(facultyRequest.body.data.demoCode);
+
+  const facultyLogin = await api('/api/auth/otp/verify', {
+    method: 'POST',
+    body: {
+      identifier: DEMO_ACCOUNTS.faculty.email,
+      role: 'faculty',
+      code: facultyRequest.body.data.demoCode,
+    },
+  });
+  assert.equal(facultyLogin.status, 200);
+  assert.equal(facultyLogin.body.data.user.role, 'faculty');
+
+  const adminRequest = await api('/api/auth/otp/request', {
+    method: 'POST',
+    body: { identifier: DEMO_ACCOUNTS.admin.email, role: 'admin' },
+  });
+  assert.equal(adminRequest.status, 200);
+  const adminCode = adminRequest.body.data.demoCode;
+
+  const noPin = await api('/api/auth/otp/verify', {
+    method: 'POST',
+    body: { identifier: DEMO_ACCOUNTS.admin.email, role: 'admin', code: adminCode },
+  });
+  assert.equal(noPin.status, 401);
+  assert.equal(noPin.body.error.code, 'pin_required');
+
+  const adminLogin = await api('/api/auth/otp/verify', {
+    method: 'POST',
+    body: {
+      identifier: DEMO_ACCOUNTS.admin.email,
+      role: 'admin',
+      code: adminCode,
+      pin: '5152',
+    },
+  });
+  assert.equal(adminLogin.status, 200);
+  assert.equal(adminLogin.body.data.user.role, 'admin');
+});
+
+test('Google sign-in config and token validation are wired safely', async () => {
+  const configRes = await api('/api/auth/google/config');
+  assert.equal(configRes.status, 200);
+  assert.equal(configRes.body.data.enabled, false, 'tests run without GOOGLE_CLIENT_ID');
+  assert.equal(configRes.body.data.clientId, null);
+
+  const disabled = await api('/api/auth/google', {
+    method: 'POST',
+    body: { credential: 'x'.repeat(40) },
+  });
+  assert.equal(disabled.status, 503);
+  assert.equal(disabled.body.error.code, 'google_not_configured');
+
+  const clientId = '1234567890-test.apps.googleusercontent.com';
+  const validProfile = {
+    aud: clientId,
+    iss: 'https://accounts.google.com',
+    email_verified: 'true',
+    email: 'Student@Chardho.com',
+    exp: String(Math.floor(Date.now() / 1000) + 300),
+    sub: 'google-subject-123',
+    name: 'Karthik Reddy',
+  };
+  const fakeFetch = (profile) => async () => ({ ok: true, json: async () => profile });
+
+  const verified = await verifyGoogleIdToken('x'.repeat(40), {
+    clientId,
+    fetchImpl: fakeFetch(validProfile),
+  });
+  assert.equal(verified.email, 'student@chardho.com');
+  assert.equal(verified.subject, 'google-subject-123');
+
+  await assert.rejects(
+    verifyGoogleIdToken('x'.repeat(40), {
+      clientId,
+      fetchImpl: fakeFetch({ ...validProfile, aud: 'other-client' }),
+    }),
+    (error) => error.code === 'google_token_invalid',
+  );
+  await assert.rejects(
+    verifyGoogleIdToken('x'.repeat(40), {
+      clientId,
+      fetchImpl: fakeFetch({ ...validProfile, email_verified: 'false' }),
+    }),
+    (error) => error.code === 'google_token_invalid',
+  );
+  await assert.rejects(
+    verifyGoogleIdToken('x'.repeat(40), {
+      clientId,
+      fetchImpl: fakeFetch({ ...validProfile, exp: '1' }),
+    }),
+    (error) => error.code === 'google_token_invalid',
+  );
+  await assert.rejects(
+    verifyGoogleIdToken('x'.repeat(40), {
+      clientId,
+      fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({}) }),
+    }),
+    (error) => error.code === 'google_token_invalid',
+  );
+  await assert.rejects(
+    verifyGoogleIdToken('x'.repeat(40), {
+      clientId,
+      fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({}) }),
+    }),
+    (error) => error.code === 'google_unavailable' && error.status === 502,
+  );
 });
 
 test('logout revokes the token immediately', async () => {
