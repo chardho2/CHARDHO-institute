@@ -456,10 +456,47 @@ router.get('/timetable', validate({ query: timetableQuerySchema }), (req, res) =
   });
 });
 
+/**
+ * The unique index on (course_id, batch, day_of_week, start_time) is the final
+ * guard, but checking first keeps an expected clash out of the database error
+ * log and returns a message that names the actual problem.
+ */
+function ensureSlotAvailable({ courseId, batch, dayOfWeek, startTime, excludeId = null }) {
+  const clash = excludeId
+    ? get(
+        `SELECT id FROM class_sessions
+         WHERE course_id = ? AND batch = ? AND day_of_week = ? AND start_time = ? AND id != ?
+         LIMIT 1`,
+        courseId,
+        batch,
+        dayOfWeek,
+        startTime,
+        excludeId,
+      )
+    : get(
+        `SELECT id FROM class_sessions
+         WHERE course_id = ? AND batch = ? AND day_of_week = ? AND start_time = ?
+         LIMIT 1`,
+        courseId,
+        batch,
+        dayOfWeek,
+        startTime,
+      );
+  if (clash) {
+    throw ApiError.conflict('That batch already has a class at this day and time.');
+  }
+}
+
 router.post('/timetable', validate({ body: timetableInputSchema }), (req, res) => {
   const body = req.body;
   const course = get('SELECT * FROM courses WHERE id = ?', body.courseId);
   if (!course) throw ApiError.notFound('Course not found');
+  ensureSlotAvailable({
+    courseId: course.id,
+    batch: body.batch,
+    dayOfWeek: body.dayOfWeek,
+    startTime: body.startTime,
+  });
   const id = `CLS-${randomUUID()}`;
   const timestamp = new Date().toISOString();
   run(
@@ -501,6 +538,13 @@ router.patch(
     if (endTime <= startTime) {
       throw new ApiError(422, 'validation_failed', 'End time must be after start time');
     }
+    ensureSlotAvailable({
+      courseId: body.courseId ?? row.course_id,
+      batch: body.batch ?? row.batch,
+      dayOfWeek: body.dayOfWeek ?? row.day_of_week,
+      startTime,
+      excludeId: row.id,
+    });
     run(
       `UPDATE class_sessions
        SET course_id = ?, batch = ?, day_of_week = ?, start_time = ?, end_time = ?,

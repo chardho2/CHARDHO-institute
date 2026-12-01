@@ -12,6 +12,7 @@ export default function GoogleSignIn({ onCredential }) {
   const [config, setConfig] = useState(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(null);
+  const [loadIssue, setLoadIssue] = useState(null);
   const buttonRef = useRef(null);
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export default function GoogleSignIn({ onCredential }) {
       if (cancelled) return;
       const google = window.google;
       if (!google?.accounts?.id || !buttonRef.current) {
-        setError('Google sign-in could not load in this browser. Use password or OTP instead.');
+        setLoadIssue('Google sign-in is unavailable here. Continue with password or OTP.');
         return;
       }
       try {
@@ -69,8 +70,9 @@ export default function GoogleSignIn({ onCredential }) {
           width,
         });
         setReady(true);
+        setLoadIssue(null);
       } catch {
-        setError('Google sign-in could not start. Use password or OTP instead.');
+        setLoadIssue('Google sign-in is unavailable here. Continue with password or OTP.');
       }
     };
 
@@ -89,7 +91,7 @@ export default function GoogleSignIn({ onCredential }) {
       script.addEventListener('load', init);
       script.addEventListener('error', () => {
         if (!cancelled) {
-          setError('Google sign-in is unavailable right now. Use password or OTP instead.');
+          setLoadIssue('Google sign-in is unavailable here. Continue with password or OTP.');
         }
       });
       document.head.appendChild(script);
@@ -113,13 +115,18 @@ export default function GoogleSignIn({ onCredential }) {
       <div
         ref={buttonRef}
         className={`flex min-h-11 w-full items-center justify-center overflow-hidden rounded-full ${
-          ready ? '' : 'skeleton'
+          ready || loadIssue || error ? '' : 'skeleton'
         }`}
       />
       <p className="text-center text-[10px] leading-relaxed text-slate-500">
         Use the Google account that matches your campus email. Administrators still sign in with a
         password and campus PIN.
       </p>
+      {loadIssue && (
+        <p role="status" className="rounded-xl bg-slate-100 px-3 py-2 text-center text-[10px] font-semibold text-slate-600">
+          {loadIssue}
+        </p>
+      )}
       {error && (
         <p role="alert" className="rounded-xl bg-amber-500/10 px-3 py-2 text-center text-[10px] font-semibold text-amber-800">
           {error}
