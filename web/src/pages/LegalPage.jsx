@@ -390,7 +390,7 @@ const CONTENT = {
         title: '9. Voice assistance',
         paragraphs: [
           'The course guide can listen to a question and read replies aloud using your browser’s built-in speech recognition and speech synthesis. Voice is optional: text input, the fit check and every form continue to work with the microphone denied.',
-          'The guide may open automatically on the home page with a “Start voice” button, but the microphone opens only when you tap a microphone button. The browser stops listening when you tap Stop, send a question or close the guide. Your browser sends the audio to its own speech-recognition service (for example Google, Apple or Microsoft) under that provider’s terms; Chardho does not receive, record or store the audio.',
+          'The microphone opens only when you tap a microphone button; the guide does not open or listen by itself on a normal visit. The browser stops listening when you tap Stop, send a question or close the guide. Your browser sends the audio to its own speech-recognition service (for example Google, Apple or Microsoft) under that provider’s terms; Chardho does not receive, record or store the audio.',
           'When the browser returns a transcript, it appears in the chat box and is sent as a normal text question to our API. Spoken replies are generated on your device from the text we return — no audio recording is made. Enquiry, enrollment and guidance callback forms never use the microphone; submitting one still requires the consent described above.',
         ],
       },

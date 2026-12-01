@@ -179,11 +179,10 @@ opens from a **Voice** pill on every page. It uses only browser-native APIs —
 `SpeechRecognition` / `webkitSpeechRecognition` for input and
 `speechSynthesis` for output — so there is no extra service, key or dependency:
 
-- **Opens with the website** — on the home page the guide opens once per browser
-  session with a **Voice command is ready** prompt. Browsers forbid recording
-  without a gesture, so it never starts the microphone by itself: tap **Start
-  voice** (or the microphone). `?voice=1` forces the prompt on any page for
-  demos and kiosks.
+- **On demand** — a normal visit never opens the guide or starts the microphone.
+  Use the **Voice** or **Course guide** pills; the installed PWA's **Voice guide**
+  shortcut opens `/?voice=1` explicitly. Even then, the microphone starts only
+  after a tap, because browsers forbid recording without a gesture.
 - **Speak a question** — tap the microphone, speak, and the final transcript is
   sent as a normal `/api/guidance/ask` question. Interim words appear live.
 - **Voice commands** — short spoken directions navigate the site:
@@ -197,7 +196,7 @@ opens from a **Voice** pill on every page. It uses only browser-native APIs —
   reply aloud; each assistant bubble also has its own **Listen** button.
 - **Preferences** — the spoken-replies setting is remembered in `localStorage`
   (`chardho.voice.auto`). Installed PWAs get a **Voice guide** shortcut that opens
-  `/?voice=1`.
+  `/?voice=1` as an explicit launch.
 - **Graceful fallback** — unsupported browsers simply keep the text box; blocked
   microphones show a plain-language message with the campus phone number still
   available.

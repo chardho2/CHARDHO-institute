@@ -287,11 +287,11 @@ test('voice commands navigate the site without hijacking real questions', () => 
 
   const assistant = read('web/src/components/GuidanceAssistant.jsx');
   assert.match(assistant, /matchVoiceCommand/);
-  assert.match(assistant, /chardho\.voice\.prompted/, 'the guide auto-opens once per session');
-  assert.match(assistant, /window\.location\.pathname !== '\/'/);
-  assert.match(assistant, /searchParams\.get\('voice'\) === '1'/, '?voice=1 forces the prompt');
-  assert.match(assistant, /Voice command is ready/);
-  assert.match(assistant, /Start voice/);
+  assert.ok(assistant.includes("searchParams.get('voice') !== '1'"), '?voice=1 is an explicit launch');
+  assert.ok(!assistant.includes('chardho.voice.prompted'), 'the guide must not auto-open on a normal visit');
+  assert.ok(!assistant.includes('Voice command is ready'));
+  assert.ok(!assistant.includes('setVoiceIntro'));
+  assert.match(assistant, /A normal visit never opens the guide/, 'the no-auto-open intent is documented');
   assert.match(assistant, /navigate\(command\.path\)/);
 });
 
