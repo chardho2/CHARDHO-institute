@@ -37,6 +37,10 @@ const pageMeta = {
     'Verify a Certificate | Chardho Aspire Institute',
     'Check any Chardho credential ID against the live public certificate registry.',
   ],
+  '/documents': [
+    'Qualification & Document Verification | Chardho Aspire Institute',
+    'Upload a government photo ID and highest qualification certificate, then track admissions verification online.',
+  ],
   '/contact': [
     'Contact & Campus Visit | Chardho Aspire Institute',
     'Talk to the Hindupur admissions desk, book a free lab demo or request a counselling call.',

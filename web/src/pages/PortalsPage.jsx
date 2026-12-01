@@ -5,10 +5,10 @@ const portals = [
   {
     to: '/portal/student',
     title: 'Student Portal',
-    description: 'Your courses, published faculty notes, enrollment records and verified certificates.',
+    description: 'Your courses, document verification, published faculty notes and verified certificates.',
     icon: GraduationCap,
     accent: 'from-brand-600 to-accent-500',
-    bullets: ['Courses & notes', 'Placement-track status', 'Certificate downloads'],
+    bullets: ['Courses & notes', 'Document verification', 'Certificate downloads'],
   },
   {
     to: '/portal/faculty',
@@ -21,10 +21,10 @@ const portals = [
   {
     to: '/portal/admin',
     title: 'Admin Command',
-    description: 'Enrollment queue, course catalog, certificates, enquiries and live revenue KPIs.',
+    description: 'Enrollment queue, document review, course catalog, certificates and live revenue KPIs.',
     icon: ShieldCheck,
     accent: 'from-gold-500 to-amber-600',
-    bullets: ['Enrollment logs', 'Catalog control', 'Database health'],
+    bullets: ['Enrollment logs', 'Document review', 'Database health'],
   },
 ];
 

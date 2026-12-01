@@ -1,11 +1,30 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, CreditCard, Landmark, Smartphone } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import {
+  CheckCircle2,
+  CreditCard,
+  Landmark,
+  Microscope,
+  Smartphone,
+  UploadCloud,
+} from 'lucide-react';
 import { api } from '../lib/api';
+import { storeDocumentToken } from '../lib/documents';
 import { cx, money } from '../lib/format';
 import { POLICY_VERSION } from '../lib/policies';
-import { Button, Field, Input, Modal } from './ui';
+import { Button, Field, Input, Modal, Select } from './ui';
 import PolicyConsent from './PolicyConsent';
 import { useToast } from '../context/ToastProvider';
+
+const QUALIFICATION_LEVELS = [
+  '10th / SSLC',
+  'Intermediate / 12th',
+  'Diploma',
+  "Bachelor's degree",
+  "Master's degree",
+  'Other',
+];
+const CURRENT_YEAR = new Date().getFullYear();
 
 const paymentMethods = [
   { id: 'UPI / QR', label: 'UPI / QR', icon: Smartphone },
@@ -15,10 +34,14 @@ const paymentMethods = [
 
 export default function EnrollModal({ course, open, onClose, initialTrack = 'With Placements' }) {
   const { push } = useToast();
+  const navigate = useNavigate();
   const [track, setTrack] = useState(initialTrack);
   const [paymentMethod, setPaymentMethod] = useState('UPI / QR');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [qualificationLevel, setQualificationLevel] = useState('');
+  const [qualificationInstitution, setQualificationInstitution] = useState('');
+  const [qualificationYear, setQualificationYear] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
@@ -31,6 +54,9 @@ export default function EnrollModal({ course, open, onClose, initialTrack = 'Wit
     setPaymentMethod('UPI / QR');
     setName('');
     setPhone('');
+    setQualificationLevel('');
+    setQualificationInstitution('');
+    setQualificationYear('');
     setSubmitting(false);
     setError(null);
     setResult(null);
@@ -52,6 +78,19 @@ export default function EnrollModal({ course, open, onClose, initialTrack = 'Wit
       setError('Enter a reachable mobile number with at least 10 digits.');
       return;
     }
+    if (!qualificationLevel) {
+      setError('Choose the highest qualification completed.');
+      return;
+    }
+    if (qualificationInstitution.trim().length < 2) {
+      setError('Enter the school, college or university name.');
+      return;
+    }
+    const year = Number(qualificationYear);
+    if (!Number.isInteger(year) || year < 1950 || year > CURRENT_YEAR + 1) {
+      setError(`Enter a valid completion year between 1950 and ${CURRENT_YEAR + 1}.`);
+      return;
+    }
     if (!accepted) {
       setConsentError('Please accept the Terms, Fee Policy and Privacy notice to reserve a seat.');
       return;
@@ -65,6 +104,9 @@ export default function EnrollModal({ course, open, onClose, initialTrack = 'Wit
         studentName: name.trim(),
         phone: phone.trim(),
         paymentMethod,
+        qualificationLevel,
+        qualificationInstitution: qualificationInstitution.trim(),
+        qualificationYear: year,
         acceptTerms: accepted,
       });
       setResult(payload.data);
@@ -118,14 +160,38 @@ export default function EnrollModal({ course, open, onClose, initialTrack = 'Wit
             </div>
           </dl>
 
+          <div className="rounded-2xl border border-brand-500/25 bg-brand-500/10 p-4">
+            <p className="flex items-start gap-2 text-xs leading-relaxed text-brand-900 dark:text-brand-100">
+              <UploadCloud className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                <strong>Next step:</strong> upload a government photo ID and your highest
+                qualification certificate. The admissions desk verifies each file online.
+              </span>
+            </p>
+          </div>
+
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button onClick={onClose} className="flex-1">
+            <Button
+              onClick={() => {
+                if (result.documentsAccess?.token) {
+                  storeDocumentToken(result.documentsAccess.token);
+                }
+                onClose();
+                navigate('/documents', {
+                  state: { documentToken: result.documentsAccess?.token },
+                });
+              }}
+              className="flex-1"
+            >
+              <UploadCloud className="h-4 w-4" /> Upload ID &amp; certificate
+            </Button>
+            <Button onClick={onClose} variant="secondary" className="flex-1">
               Done
             </Button>
-            <Button href="tel:+919492620142" variant="secondary" className="flex-1">
-              Call the campus
-            </Button>
           </div>
+          <Button href="tel:+919492620142" variant="ghost" className="w-full">
+            Call the campus
+          </Button>
         </div>
       ) : (
         <form onSubmit={onSubmit} className="space-y-5">
@@ -188,8 +254,57 @@ export default function EnrollModal({ course, open, onClose, initialTrack = 'Wit
             </Field>
           </div>
 
+          <div className="space-y-3">
+            <p className="label">2 · Highest qualification</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Qualification" htmlFor="enroll-qualification">
+                <Select
+                  id="enroll-qualification"
+                  value={qualificationLevel}
+                  onChange={(event) => setQualificationLevel(event.target.value)}
+                  required
+                >
+                  <option value="">Select qualification</option>
+                  {QUALIFICATION_LEVELS.map((level) => (
+                    <option key={level} value={level}>{level}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Year completed" htmlFor="enroll-qualification-year">
+                <Input
+                  id="enroll-qualification-year"
+                  type="number"
+                  inputMode="numeric"
+                  min="1950"
+                  max={CURRENT_YEAR + 1}
+                  value={qualificationYear}
+                  onChange={(event) => setQualificationYear(event.target.value)}
+                  placeholder={String(CURRENT_YEAR)}
+                  required
+                />
+              </Field>
+            </div>
+            <Field
+              label="School / college / university"
+              htmlFor="enroll-qualification-institution"
+              hint="This helps us verify your certificate faster."
+            >
+              <Input
+                id="enroll-qualification-institution"
+                value={qualificationInstitution}
+                onChange={(event) => setQualificationInstitution(event.target.value)}
+                placeholder="e.g. Sri Sathya Sai Institute"
+                required
+              />
+            </Field>
+            <p className="flex items-start gap-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              <Microscope className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              After reserving a seat you can upload the ID and certificate from the secure documents page.
+            </p>
+          </div>
+
           <div>
-            <p className="label">2 · Preferred payment</p>
+            <p className="label">3 · Preferred payment</p>
             <div className="grid grid-cols-3 gap-2">
               {paymentMethods.map((method) => {
                 const Icon = method.icon;

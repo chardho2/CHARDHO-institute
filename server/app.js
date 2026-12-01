@@ -10,6 +10,7 @@ import { apiNotFound, errorHandler } from './middleware/error.js';
 import publicRoutes from './routes/public.js';
 import authRoutes from './routes/auth.js';
 import guidanceRoutes from './routes/guidance.js';
+import documentRoutes from './routes/documents.js';
 import studentRoutes from './routes/student.js';
 import facultyRoutes from './routes/faculty.js';
 import adminRoutes from './routes/admin.js';
@@ -65,7 +66,13 @@ export function createApp() {
       cors({
         origin: config.corsOrigins,
         methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'Authorization'],
+        allowedHeaders: [
+          'Content-Type',
+          'Authorization',
+          'X-Document-Type',
+          'X-File-Name',
+          'X-Enrollment-Id',
+        ],
         maxAge: 600,
       }),
     );
@@ -106,6 +113,13 @@ export function createApp() {
             'POST /api/contact',
             'GET /api/certificates/:credentialId',
             'POST /api/certificates/verify',
+            'POST /api/documents/session',
+          ],
+          documents: [
+            'GET /api/documents',
+            'POST /api/documents',
+            'GET /api/documents/:id/file',
+            'DELETE /api/documents/:id',
           ],
           guidance: [
             'POST /api/guidance/recommend',
@@ -120,6 +134,9 @@ export function createApp() {
             'GET /api/admin/database',
             'GET /api/admin/enrollments',
             'PATCH /api/admin/enrollments/:id',
+            'GET /api/admin/documents',
+            'GET /api/admin/documents/:id/file',
+            'PATCH /api/admin/documents/:id',
             'GET /api/admin/enquiries',
             'POST /api/admin/courses',
             'PATCH /api/admin/courses/:id',
@@ -151,6 +168,7 @@ export function createApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/guidance', guidanceRoutes);
   app.use('/api', publicRoutes);
+  app.use('/api/documents', documentRoutes);
   app.use('/api/student', studentRoutes);
   app.use('/api/faculty', facultyRoutes);
   app.use('/api/admin', adminRoutes);

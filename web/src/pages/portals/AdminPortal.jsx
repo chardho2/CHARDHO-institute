@@ -6,6 +6,8 @@ import {
   Check,
   CircleDollarSign,
   Database,
+  Eye,
+  FileCheck2,
   Inbox,
   MessageCircle,
   Phone,
@@ -17,7 +19,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, getToken } from '../../lib/api';
 import { useApi, useDebounced } from '../../lib/hooks';
 import { formatDate, formatDateTime, money } from '../../lib/format';
 import { useAuth } from '../../context/AuthProvider';
@@ -40,6 +42,15 @@ import { cx } from '../../lib/format';
 
 const statuses = ['All', 'pending', 'verified', 'cancelled'];
 const guidanceStatuses = ['All', 'new', 'contacted', 'closed'];
+const documentStatuses = ['All', 'pending', 'verified', 'rejected'];
+const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 const guidanceLabels = {
   interest: {
     software: 'Apps & websites',
@@ -96,11 +107,17 @@ function AdminDashboard({ user }) {
   const [tab, setTab] = useState('overview');
   const [statusFilter, setStatusFilter] = useState('All');
   const [guidanceFilter, setGuidanceFilter] = useState('All');
+  const [documentFilter, setDocumentFilter] = useState('All');
+  const [documentSearch, setDocumentSearch] = useState('');
+  const debouncedDocumentSearch = useDebounced(documentSearch, 200);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounced(search, 200);
   const [refreshKey, setRefreshKey] = useState(0);
   const [courseModal, setCourseModal] = useState(false);
   const [certificateModal, setCertificateModal] = useState(false);
+  const [reviewAction, setReviewAction] = useState(null);
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
   const [busy, setBusy] = useState(null);
 
   const summary = useApi('/api/admin/summary', { refreshKey });
@@ -109,6 +126,7 @@ function AdminDashboard({ user }) {
   const certificates = useApi('/api/admin/certificates?limit=100', { refreshKey });
   const enquiries = useApi('/api/admin/enquiries?limit=100', { refreshKey });
   const guidance = useApi('/api/admin/guidance?limit=100', { refreshKey });
+  const documents = useApi('/api/admin/documents?limit=100', { refreshKey });
   const database = useApi('/api/admin/database', { refreshKey });
 
   const refreshAll = () => setRefreshKey((value) => value + 1);
@@ -133,6 +151,21 @@ function AdminDashboard({ user }) {
   const enquiryRows = enquiries.data || [];
   const guidanceRows = guidance.data || [];
   const filteredGuidance = guidanceRows.filter((row) => guidanceFilter === 'All' || row.status === guidanceFilter);
+  const documentRows = documents.data || [];
+  const filteredDocuments = useMemo(() => {
+    const needle = debouncedDocumentSearch.trim().toLowerCase();
+    return documentRows
+      .filter((row) => documentFilter === 'All' || row.status === documentFilter)
+      .filter((row) => !needle || [
+        row.studentName,
+        row.enrollmentReference,
+        row.courseTitle,
+        row.originalName,
+        row.qualificationInstitution,
+        row.typeLabel,
+      ].filter(Boolean).some((value) => String(value).toLowerCase().includes(needle)));
+  }, [documentRows, documentFilter, debouncedDocumentSearch]);
+  const pendingDocumentCount = documents.meta?.counts?.pending ?? 0;
   const stats = summary.data;
 
   const updateEnrollment = async (row, status) => {
@@ -215,9 +248,57 @@ function AdminDashboard({ user }) {
     }
   };
 
+  const viewDocument = async (document) => {
+    setBusy(`doc:${document.id}`);
+    try {
+      const response = await fetch(`${API_BASE}/api/admin/documents/${document.id}/file`, {
+        headers: { authorization: `Bearer ${getToken()}` },
+        credentials: 'same-origin',
+      });
+      if (!response.ok) throw new Error('Could not open that document.');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const openReview = (document, status) => {
+    setReviewAction({ document, status });
+    setReviewNotes(document.reviewNotes || '');
+  };
+
+  const submitReview = async () => {
+    if (!reviewAction) return;
+    if (reviewAction.status === 'rejected' && !reviewNotes.trim()) {
+      push('Add a short note so the applicant knows what to fix.', 'error');
+      return;
+    }
+    setReviewBusy(true);
+    try {
+      const payload = await api.patch(`/api/admin/documents/${reviewAction.document.id}`, {
+        status: reviewAction.status,
+        notes: reviewNotes.trim() || undefined,
+      });
+      push(payload.message || 'Document updated.', 'success');
+      setReviewAction(null);
+      setReviewNotes('');
+      refreshAll();
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
   const tabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'enrollments', label: 'Enrollments', count: enrollmentRows.length },
+    { id: 'documents', label: 'Documents', count: pendingDocumentCount },
     { id: 'guidance', label: 'Guidance', count: guidanceRows.length },
     { id: 'catalog', label: 'Catalog', count: courseRows.length },
     { id: 'certificates', label: 'Certificates', count: certificateRows.length },
@@ -260,7 +341,7 @@ function AdminDashboard({ user }) {
         <div className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Verified revenue" value={money(stats.revenueInr)} hint="Confirmed enrollments" icon={CircleDollarSign} />
-            <Stat label="Enrollments" value={stats.enrollments} hint={`${stats.pendingEnrollments} pending`} icon={Users} />
+            <Stat label="Enrollments" value={stats.enrollments} hint={`${stats.pendingEnrollments} pending · ${stats.pendingDocuments ?? 0} docs to review`} icon={Users} />
             <Stat label="Guidance leads" value={stats.guidanceLeads} hint={`${stats.newGuidanceLeads} new · quiz completions`} icon={MessageCircle} />
             <Stat label="New enquiries" value={stats.newEnquiries} hint="Awaiting a call" icon={Inbox} />
           </div>
@@ -310,6 +391,10 @@ function AdminDashboard({ user }) {
                 <Button variant="secondary" className="w-full" size="sm" onClick={() => setCertificateModal(true)}>
                   <Award className="h-3.5 w-3.5" aria-hidden="true" />
                   Issue a certificate
+                </Button>
+                <Button variant="ghost" className="w-full" size="sm" onClick={() => setTab('documents')}>
+                  <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Review documents {pendingDocumentCount > 0 ? `(${pendingDocumentCount})` : ''}
                 </Button>
                 <Button variant="ghost" className="w-full" size="sm" onClick={() => setTab('guidance')}>
                   <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -405,6 +490,14 @@ function AdminDashboard({ user }) {
                           <p className="font-extrabold text-slate-900 dark:text-white">{row.studentName}</p>
                           <p className="text-[10px] text-slate-500 dark:text-slate-400">{row.phone}</p>
                           <p className="font-mono text-[10px] text-slate-400">{row.reference}</p>
+                          <p className="mt-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                            {row.qualification?.level
+                              ? `${row.qualification.level}${row.qualification.year ? ` · ${row.qualification.year}` : ''}`
+                              : 'Qualification not captured'}
+                          </p>
+                          {row.qualification?.institution && (
+                            <p className="text-[10px] text-slate-400">{row.qualification.institution}</p>
+                          )}
                           {row.termsAcceptedAt ? (
                             <p className="mt-1 inline-flex items-center gap-1 text-[9px] font-bold text-emerald-600 dark:text-emerald-400">
                               <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
@@ -438,6 +531,147 @@ function AdminDashboard({ user }) {
               </div>
             )}
           </div>
+        </section>
+      )}
+
+      {tab === 'documents' && (
+        <section className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                Admission document review
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Government ID and qualification certificates uploaded by applicants. Rejections require a
+                note the applicant can act on.
+              </p>
+            </div>
+            <div className="relative sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+              <label htmlFor="document-search" className="sr-only">Search documents</label>
+              <Input
+                id="document-search"
+                value={documentSearch}
+                onChange={(event) => setDocumentSearch(event.target.value)}
+                placeholder="Student, reference, file or qualification"
+                className="pl-9"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter documents by status">
+            {documentStatuses.map((status) => {
+              const count = status === 'All'
+                ? (documents.meta?.total ?? documentRows.length)
+                : (documents.meta?.counts?.[status] ?? documentRows.filter((row) => row.status === status).length);
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  role="tab"
+                  aria-selected={documentFilter === status}
+                  onClick={() => setDocumentFilter(status)}
+                  className={cx(
+                    'rounded-xl px-3 py-1.5 text-[11px] font-extrabold capitalize transition',
+                    documentFilter === status
+                      ? 'bg-slate-900 text-white dark:bg-white dark:text-ink-950'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300',
+                  )}
+                >
+                  {status} ({count})
+                </button>
+              );
+            })}
+          </div>
+
+          {documents.loading && (
+            <div className="space-y-3">
+              {Array.from({ length: 3 }).map((_, index) => (
+                <div key={index} className="skeleton h-32" />
+              ))}
+            </div>
+          )}
+
+          {!documents.loading && filteredDocuments.length === 0 && (
+            <div className="card p-5">
+              <EmptyState
+                icon={FileCheck2}
+                title="No documents in this view"
+                description="Applicant uploads appear here as soon as they are submitted."
+              />
+            </div>
+          )}
+
+          {!documents.loading && filteredDocuments.map((document) => (
+            <article key={document.id} className="card space-y-3 p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    {document.studentName}
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    {document.enrollmentReference} · {document.courseTitle}
+                  </p>
+                  <p className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                    {document.qualificationLevel
+                      ? `${document.qualificationLevel}${document.qualificationInstitution ? ` · ${document.qualificationInstitution}` : ''}${document.qualificationYear ? ` · ${document.qualificationYear}` : ''}`
+                      : 'Qualification not captured'}
+                  </p>
+                </div>
+                <Badge tone={document.status === 'verified' ? 'success' : document.status === 'rejected' ? 'danger' : 'gold'}>
+                  {document.status}
+                </Badge>
+              </div>
+
+              <div className="flex flex-col gap-3 rounded-xl bg-slate-50 p-3 dark:bg-white/5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wide text-brand-700 dark:text-accent-300">
+                    {document.typeLabel}
+                  </p>
+                  <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
+                    {document.originalName}
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    {formatBytes(document.sizeBytes)} · uploaded {formatDateTime(document.uploadedAt)}
+                    {document.reviewedAt ? ` · reviewed ${formatDate(document.reviewedAt)}` : ''}
+                  </p>
+                  {document.reviewNotes && (
+                    <p className="mt-1.5 rounded-lg bg-amber-500/10 px-2 py-1 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                      Note: {document.reviewNotes}
+                    </p>
+                  )}
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => viewDocument(document)}
+                    disabled={busy === `doc:${document.id}`}
+                  >
+                    {busy === `doc:${document.id}` ? <Spinner /> : <Eye className="h-3.5 w-3.5" />}
+                    View
+                  </Button>
+                  <Button
+
+                    size="sm"
+                    variant="success"
+                    onClick={() => openReview(document, 'verified')}
+                    disabled={document.status === 'verified'}
+                  >
+                    <Check className="h-3.5 w-3.5" /> Verify
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => openReview(document, 'rejected')}
+                    disabled={document.status === 'rejected'}
+                  >
+                    <X className="h-3.5 w-3.5" /> Reject
+                  </Button>
+                </div>
+              </div>
+            </article>
+          ))}
         </section>
       )}
 
@@ -780,6 +1014,65 @@ function AdminDashboard({ user }) {
           </p>
         </section>
       )}
+
+      <Modal
+        open={Boolean(reviewAction)}
+        onClose={() => {
+          setReviewAction(null);
+          setReviewNotes('');
+        }}
+        title={reviewAction?.status === 'verified' ? 'Verify document' : 'Reject document'}
+        description={
+          reviewAction
+            ? `${reviewAction.document.typeLabel} · ${reviewAction.document.studentName}`
+            : undefined
+        }
+      >
+        {reviewAction && (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-slate-50 p-3 text-xs dark:bg-white/5">
+              <p className="truncate font-bold text-slate-800 dark:text-slate-100">
+                {reviewAction.document.originalName}
+              </p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                {reviewAction.document.enrollmentReference} · {reviewAction.document.courseTitle}
+              </p>
+            </div>
+            <Field
+              label={reviewAction.status === 'rejected' ? 'Reason for rejection' : 'Reviewer note (optional)'}
+              htmlFor="document-review-notes"
+              hint={reviewAction.status === 'rejected'
+                ? 'Required. Tell the applicant exactly what to re-upload.'
+                : 'Visible to the applicant.'}
+            >
+              <Textarea
+                id="document-review-notes"
+                value={reviewNotes}
+                onChange={(event) => setReviewNotes(event.target.value)}
+                maxLength={500}
+                placeholder={reviewAction.status === 'rejected'
+                  ? 'e.g. The certificate photo is blurred — upload a clear full-page scan.'
+                  : 'e.g. Name and institution match the enrollment.'}
+              />
+            </Field>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                type="button"
+                variant={reviewAction.status === 'verified' ? 'success' : 'danger'}
+                className="flex-1"
+                onClick={submitReview}
+                disabled={reviewBusy}
+              >
+                {reviewBusy ? <Spinner /> : reviewAction.status === 'verified' ? <Check className="h-4 w-4" /> : <X className="h-4 w-4" />}
+                {reviewAction.status === 'verified' ? 'Confirm verification' : 'Confirm rejection'}
+              </Button>
+              <Button type="button" variant="secondary" className="flex-1" onClick={() => setReviewAction(null)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <CourseModal
         open={courseModal}

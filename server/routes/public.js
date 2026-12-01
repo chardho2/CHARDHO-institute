@@ -5,6 +5,8 @@ import { ApiError } from '../lib/errors.js';
 import { validate } from '../middleware/validate.js';
 import { writeLimiter, verifyLimiter } from '../middleware/rate-limit.js';
 import { reference } from '../lib/ids.js';
+import { issueDocumentToken } from '../lib/tokens.js';
+import { REQUIRED_DOCUMENT_TYPES } from '../lib/documents.js';
 import { POLICY_UPDATED_AT, POLICY_VERSION, POLICIES } from '../lib/policies.js';
 import {
   serializeAnnouncement,
@@ -44,6 +46,20 @@ const enrollmentSchema = z.object({
   email: z.string().trim().email().max(160).optional().or(z.literal('')).transform((v) => v || null),
   paymentMethod: z.enum(['UPI / QR', 'Card', 'Bank / EMI']).default('UPI / QR'),
   notes: z.string().trim().max(500).optional(),
+  qualificationLevel: z.enum([
+    '10th / SSLC',
+    'Intermediate / 12th',
+    'Diploma',
+    "Bachelor's degree",
+    "Master's degree",
+    'Other',
+  ]),
+  qualificationInstitution: z.string().trim().min(2).max(160),
+  qualificationYear: z.coerce
+    .number()
+    .int()
+    .min(1950)
+    .max(new Date().getFullYear() + 1),
   acceptTerms: z.boolean().default(false).refine((value) => value === true, {
     message: 'Accept the Terms, Fee Policy and Privacy notice to reserve a seat',
   }),
@@ -127,6 +143,7 @@ router.post(
   (req, res) => {
     const {
       courseId, track, studentName, phone, email, paymentMethod, notes,
+      qualificationLevel, qualificationInstitution, qualificationYear,
     } = req.body;
     const course = findPublishedCourse(courseId);
     const amount = track === 'With Placements'
@@ -138,8 +155,10 @@ router.post(
     run(
       `INSERT INTO enrollments (id, user_id, student_name, phone, email, course_id, course_title,
                                 track, amount_inr, payment_method, status, notes,
-                                terms_accepted_at, policy_version, created_at, updated_at)
-       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
+                                terms_accepted_at, policy_version,
+                                qualification_level, qualification_institution, qualification_year,
+                                created_at, updated_at)
+       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       studentName,
       phone,
@@ -152,14 +171,26 @@ router.post(
       notes ?? null,
       timestamp,
       POLICY_VERSION,
+      qualificationLevel,
+      qualificationInstitution,
+      qualificationYear,
       timestamp,
       timestamp,
     );
 
     const row = get('SELECT * FROM enrollments WHERE id = ?', id);
+    const documentsAccess = issueDocumentToken(id);
     res.status(201).json({
-      data: serializeEnrollment(row),
-      message: `Seat reserved for ${studentName} in ${course.title} (${track}). Our advisor will confirm on ${phone}.`,
+      data: {
+        ...serializeEnrollment(row),
+        documentsAccess: {
+          token: documentsAccess.token,
+          expiresAt: documentsAccess.expiresAt,
+          required: REQUIRED_DOCUMENT_TYPES,
+          path: '/documents',
+        },
+      },
+      message: `Seat reserved for ${studentName} in ${course.title} (${track}). Our advisor will confirm on ${phone}. Next step: upload your ID and qualification certificate.`,
     });
   },
 );

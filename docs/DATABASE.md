@@ -12,7 +12,7 @@ seeds the catalog plus demo accounts.
 | File | `server/data/chardho.db` (set `DB_PATH` to move it) |
 | Schema | [`server/schema.sql`](../server/schema.sql) — applied idempotently at boot |
 | Mode | WAL journal, `foreign_keys = ON`, synchronous NORMAL |
-| Tables | 11 |
+| Tables | 12 |
 | Access | Prepared statements only, through `server/db.js` |
 
 The file, its `-wal`/`-shm` companions, and the development JWT secret are
@@ -96,6 +96,9 @@ erDiagram
     TEXT status "pending | verified | cancelled"
     TEXT terms_accepted_at "ISO timestamp"
     TEXT policy_version "e.g. 2026-11-30"
+    TEXT qualification_level
+    TEXT qualification_institution
+    INTEGER qualification_year
   }
   enquiries {
     TEXT id PK "CHARDHO-ENQ-..."
@@ -132,6 +135,20 @@ erDiagram
     TEXT consent_at "ISO timestamp"
     TEXT policy_version
   }
+  student_documents {
+    TEXT id PK "DOC-..."
+    TEXT enrollment_id FK
+    TEXT doc_type "id_proof | qualification_certificate | marksheet | photo"
+    TEXT original_name
+    TEXT mime_type "application/pdf | image/jpeg | image/png"
+    INTEGER size_bytes
+    TEXT sha256
+    TEXT storage_key UK "file under server/data/documents"
+    TEXT status "pending | verified | rejected"
+    TEXT review_notes "required on rejection"
+    TEXT reviewed_by FK "nullable"
+    TEXT reviewed_at
+  }
 
   users ||--o{ sessions : "signs in"
   users ||--o{ otp_codes : "requests"
@@ -144,6 +161,8 @@ erDiagram
   courses ||--o{ certificates : "backs"
   courses ||--o{ faculty_notes : "covers"
   courses ||--o{ guidance_leads : "recommended"
+  enrollments ||--o{ student_documents : "supports"
+  users ||--o{ student_documents : "reviews"
 ```
 
 `faculty` rows are linked to a login through `faculty.user_id` (nullable, so the
@@ -169,11 +188,16 @@ programs.
 | `certificates` | Credential register | Primary key **is** the public credential ID; `revoked` status makes verification fail |
 | `faculty_notes` | Study material | Visible to students enrolled in `course_id` (or all, when null) |
 | `guidance_leads` | Fit-check completions | Stores the five quiz answers, the recommended course and a match score; triaged `new → contacted → closed` by the admin; `consent_at` + `policy_version` gate the callback request |
+| `student_documents` | Admission file metadata | One row per enrollment + document type (`UNIQUE`), SHA-256 checksum, reviewer decision/note; bytes stay on disk under `DOCUMENTS_DIR` |
 
 ### Constraints worth knowing
 
 - `enrollments.status` and `certificates.status` are constrained by `CHECK`;
   anything else is rejected by the database as well as by Zod.
+- `student_documents` constrains `doc_type`, `mime_type` and `status`, enforces
+  one file per type per enrollment, and cascades when an enrollment is deleted.
+  Rejections require `review_notes` at the API layer; only the checksum and
+  metadata are in SQLite — the file itself is on disk.
 - `enrollments.course_id` and `certificates.course_id` reference `courses`, so a
   course with history can never be hard-deleted — the API archives it instead.
 - Deleting a user cascades to `sessions`, `otp_codes` and `faculty_notes`; their
@@ -200,7 +224,9 @@ Beyond the primary keys and uniques: `courses(category, is_published)`,
 `enrollments(course_id)`, `enrollments(created_at DESC)`,
 `enrollments(user_id)`, `enquiries(created_at DESC)`,
 `certificates(user_id)`, `sessions(user_id)`, `otp_codes(user_id, purpose)`,
-`faculty_notes(faculty_user_id, created_at DESC)`, `guidance_leads(status, created_at)`.
+`faculty_notes(faculty_user_id, created_at DESC)`, `guidance_leads(status, created_at)`,
+`student_documents(enrollment_id, doc_type)` (unique) and
+`student_documents(status, uploaded_at DESC)`.
 
 ### Conventions
 
@@ -283,8 +309,17 @@ sqlite3 server/data/chardho.db ".backup '/backups/chardho-$(date +%F).db'"
 Or stop the process and copy `chardho.db` (plus `-wal` if present). Restore by
 placing the file at `DB_PATH` and starting the app.
 
-Suggested policy for the campus: nightly `.backup` to off-box storage, keep 30
-daily and 12 monthly copies, and test a restore each term.
+Uploaded documents live in `server/data/documents` (or `DOCUMENTS_DIR`). Back
+that directory up together with the database — metadata without files leaves
+rows pointing at missing bytes:
+
+```bash
+tar -czf "/backups/chardho-documents-$(date +%F).tgz" -C server/data documents
+```
+
+Suggested policy for the campus: nightly `.backup` plus a document archive to
+off-box storage, keep 30 daily and 12 monthly copies, and test a restore each
+term.
 
 ---
 
@@ -328,9 +363,11 @@ FROM certificates WHERE id = 'CHARDHO-FS-2026-8841';
   the institute's policy requires it; financial history stays in place.
 - Keep consent timestamps and `policy_version` when anonymising a record: they
   are the audit trail showing which policy text was accepted, not contact data.
-- Keep the database file readable only by the application user
-  (`chmod 600 server/data/chardho.db`) and out of backups that leave the campus
-  unencrypted.
+- `student_documents` holds identity-document metadata and reviewer notes. Keep
+  each file and its metadata row together; remove both when the admission file
+  is closed. Document downloads are authenticated and never public.
+- Keep the database file and `server/data/documents` readable only by the
+  application user (`0600`) and out of backups that leave the campus unencrypted.
 
 ---
 

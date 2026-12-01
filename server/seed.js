@@ -140,8 +140,10 @@ function seedEnrollments(studentId) {
     run(
       `INSERT INTO enrollments (id, user_id, student_name, phone, email, course_id, course_title,
                                 track, amount_inr, payment_method, status,
-                                terms_accepted_at, policy_version, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                terms_accepted_at, policy_version,
+                                qualification_level, qualification_institution, qualification_year,
+                                created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       `CHARDHO-ENR-SEED${String(index + 1).padStart(4, '0')}`,
       isDemoStudent ? studentId : null,
       item.student,
@@ -155,6 +157,9 @@ function seedEnrollments(studentId) {
       'verified',
       createdAt,
       POLICY_VERSION,
+      "Bachelor's degree",
+      'Sri Sathya Sai Institute of Higher Learning',
+      2020 + index,
       createdAt,
       createdAt,
     );

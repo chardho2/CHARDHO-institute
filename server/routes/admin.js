@@ -9,6 +9,10 @@ import { validate } from '../middleware/validate.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { credentialId } from '../lib/ids.js';
 import {
+  readDocumentFile,
+  serializeDocument,
+} from '../lib/documents.js';
+import {
   serializeAnnouncement,
   serializeCertificate,
   serializeCourse,
@@ -77,6 +81,26 @@ const userPatchSchema = z.object({
   isActive: z.boolean(),
 });
 
+const documentQuerySchema = paginationSchema.extend({
+  status: z.enum(['pending', 'verified', 'rejected']).optional(),
+  q: z.string().trim().max(120).optional(),
+});
+
+const documentReviewSchema = z
+  .object({
+    status: z.enum(['verified', 'rejected']),
+    notes: z.string().trim().max(500).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.status === 'rejected' && !value.notes) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['notes'],
+        message: 'Tell the applicant why the document was rejected',
+      });
+    }
+  });
+
 const guidanceQuerySchema = paginationSchema.extend({
   status: z.enum(['new', 'contacted', 'closed']).optional(),
   q: z.string().trim().max(120).optional(),
@@ -119,6 +143,12 @@ router.get('/summary', (_req, res) => {
   );
   const activeCertificates = count("SELECT COUNT(*) AS count FROM certificates WHERE status = 'active'");
   const newEnquiries = count("SELECT COUNT(*) AS count FROM enquiries WHERE status = 'new'");
+  const pendingDocuments = count(
+    "SELECT COUNT(*) AS count FROM student_documents WHERE status = 'pending'",
+  );
+  const verifiedDocuments = count(
+    "SELECT COUNT(*) AS count FROM student_documents WHERE status = 'verified'",
+  );
   const guidanceLeads = count('SELECT COUNT(*) AS count FROM guidance_leads');
   const newGuidanceLeads = count("SELECT COUNT(*) AS count FROM guidance_leads WHERE status = 'new'");
   const revenue = get(
@@ -138,6 +168,8 @@ router.get('/summary', (_req, res) => {
         : 0,
       activeCertificates,
       newEnquiries,
+      pendingDocuments,
+      verifiedDocuments,
       guidanceLeads,
       newGuidanceLeads,
       revenueInr: revenue,
@@ -159,6 +191,7 @@ const DATABASE_TABLES = [
   'certificates',
   'faculty_notes',
   'guidance_leads',
+  'student_documents',
 ];
 
 /** Read-only inventory of the installed database (admin only). */
@@ -295,6 +328,96 @@ router.patch(
       row.id,
     );
     res.json({ data: serializeEnquiry(get('SELECT * FROM enquiries WHERE id = ?', row.id)) });
+  },
+);
+
+// --------------------------------------------------------- Document review
+const DOCUMENT_SELECT = `
+  SELECT d.*, e.student_name, e.id AS enrollment_reference, e.course_title,
+         e.qualification_level, e.qualification_institution, e.qualification_year
+  FROM student_documents d
+  JOIN enrollments e ON e.id = d.enrollment_id
+`;
+
+router.get('/documents', validate({ query: documentQuerySchema }), (req, res) => {
+  const { limit, offset, status, q } = req.query;
+  const conditions = [];
+  const params = [];
+  if (status) {
+    conditions.push('d.status = ?');
+    params.push(status);
+  }
+  if (q) {
+    conditions.push(`(
+      e.student_name LIKE ? OR e.id LIKE ? OR e.course_title LIKE ?
+      OR d.original_name LIKE ? OR e.qualification_institution LIKE ?
+    )`);
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const rows = all(
+    `${DOCUMENT_SELECT} ${where}
+     ORDER BY CASE d.status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END,
+              d.uploaded_at DESC
+     LIMIT ? OFFSET ?`,
+    ...params,
+    limit,
+    offset,
+  );
+  const total = get(
+    `SELECT COUNT(*) AS count FROM student_documents d
+     JOIN enrollments e ON e.id = d.enrollment_id ${where}`,
+    ...params,
+  ).count;
+  const counts = {
+    pending: get("SELECT COUNT(*) AS count FROM student_documents WHERE status = 'pending'").count,
+    verified: get("SELECT COUNT(*) AS count FROM student_documents WHERE status = 'verified'").count,
+    rejected: get("SELECT COUNT(*) AS count FROM student_documents WHERE status = 'rejected'").count,
+  };
+  res.json({
+    data: rows.map(serializeDocument),
+    meta: { count: rows.length, total, limit, offset, counts },
+  });
+});
+
+router.get('/documents/:id/file', (req, res) => {
+  const row = get('SELECT * FROM student_documents WHERE id = ?', req.params.id);
+  if (!row) throw ApiError.notFound('Document not found');
+  const file = readDocumentFile(row.storage_key);
+  const asciiName = row.original_name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  res.setHeader('Content-Type', row.mime_type);
+  res.setHeader('Content-Disposition', `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(row.original_name)}`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.sendFile(file.path);
+});
+
+router.patch(
+  '/documents/:id',
+  validate({ body: documentReviewSchema }),
+  (req, res) => {
+    const row = get('SELECT * FROM student_documents WHERE id = ?', req.params.id);
+    if (!row) throw ApiError.notFound('Document not found');
+    const { status, notes } = req.body;
+    const timestamp = new Date().toISOString();
+    run(
+      `UPDATE student_documents
+       SET status = ?, review_notes = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ?
+       WHERE id = ?`,
+      status,
+      notes ?? null,
+      req.user.id,
+      timestamp,
+      timestamp,
+      row.id,
+    );
+    const updated = get(`${DOCUMENT_SELECT} WHERE d.id = ?`, row.id);
+    res.json({
+      data: serializeDocument(updated),
+      message: status === 'verified'
+        ? 'Document verified. The applicant can see the updated status.'
+        : 'Document rejected. The applicant has been shown your note and can upload a replacement.',
+    });
   },
 );
 

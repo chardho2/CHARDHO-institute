@@ -8,6 +8,7 @@ import {
   FileText,
   GraduationCap,
   PlusCircle,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -116,6 +117,26 @@ function StudentDashboard({ user }) {
             <Stat label="Certificates" value={certificates.length} hint="Publicly verifiable" icon={Award} />
             <Stat label="Faculty notes" value={notes.length} hint="Published to your batch" icon={FileText} />
           </div>
+
+          <section className="card flex flex-col gap-3 border-brand-500/20 bg-brand-500/[0.04] p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-700 dark:text-accent-300">
+                <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                  Qualification &amp; document verification
+                </h2>
+                <p className="mt-0.5 max-w-xl text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                  Upload your government photo ID and highest qualification certificate, then track
+                  the admissions review online.
+                </p>
+              </div>
+            </div>
+            <Button to="/documents" size="sm">
+              Open document centre
+            </Button>
+          </section>
 
           <div className="grid gap-5 lg:grid-cols-2">
             <section className="card space-y-3 p-5">

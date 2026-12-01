@@ -46,6 +46,33 @@ export function verifyToken(token) {
   return payload;
 }
 
+const DOCUMENT_AUDIENCE = 'chardho-documents';
+
+/**
+ * A scoped, stateless token for an applicant uploading admission documents.
+ * It grants access to one enrollment only and cannot be used on portal routes.
+ */
+export function issueDocumentToken(enrollmentId, { expiresIn = '7d' } = {}) {
+  const token = jwt.sign(
+    { enrollmentId, purpose: 'documents' },
+    config.jwtSecret,
+    { expiresIn, issuer: config.jwtIssuer, audience: DOCUMENT_AUDIENCE },
+  );
+  const { exp } = jwt.decode(token);
+  return { token, expiresAt: new Date(exp * 1000).toISOString() };
+}
+
+export function verifyDocumentToken(token) {
+  const payload = jwt.verify(token, config.jwtSecret, {
+    issuer: config.jwtIssuer,
+    audience: DOCUMENT_AUDIENCE,
+  });
+  if (payload.purpose !== 'documents' || !payload.enrollmentId) {
+    throw new Error('Not a document token');
+  }
+  return payload;
+}
+
 export function revokeSession(jti) {
   run('UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', new Date().toISOString(), jti);
 }

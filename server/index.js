@@ -1,8 +1,13 @@
+import { mkdirSync } from 'node:fs';
 import config from './config.js';
 import { createApp } from './app.js';
 import { closeDatabase, get } from './db.js';
 import { seedDatabase, DEMO_ACCOUNTS } from './seed.js';
 import { purgeExpiredSessions } from './lib/tokens.js';
+
+// Private admission documents live outside the web root; ensure the directory
+// exists (and is owner-only on POSIX) even before the first upload.
+mkdirSync(config.documentsDir, { recursive: true, mode: 0o700 });
 
 const result = seedDatabase();
 if (result.seeded) {

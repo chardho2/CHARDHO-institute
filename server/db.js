@@ -39,6 +39,9 @@ ensureColumn('enquiries', 'consent_at', 'TEXT');
 ensureColumn('enquiries', 'policy_version', 'TEXT');
 ensureColumn('guidance_leads', 'consent_at', 'TEXT');
 ensureColumn('guidance_leads', 'policy_version', 'TEXT');
+ensureColumn('enrollments', 'qualification_level', 'TEXT');
+ensureColumn('enrollments', 'qualification_institution', 'TEXT');
+ensureColumn('enrollments', 'qualification_year', 'INTEGER');
 
 const statements = new Map();
 function prepare(sql) {

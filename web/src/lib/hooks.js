@@ -3,14 +3,14 @@ import { api } from './api';
 
 /** Fetch a GET endpoint with loading/error state and a reload function. */
 export function useApi(path, { enabled = true, refreshKey = 0 } = {}) {
-  const [state, setState] = useState({ data: null, loading: enabled, error: null });
+  const [state, setState] = useState({ data: null, meta: null, loading: enabled, error: null });
   const [nonce, setNonce] = useState(0);
 
   const reload = useCallback(() => setNonce((value) => value + 1), []);
 
   useEffect(() => {
     if (!enabled) {
-      setState({ data: null, loading: false, error: null });
+      setState({ data: null, meta: null, loading: false, error: null });
       return undefined;
     }
     let cancelled = false;
@@ -18,10 +18,10 @@ export function useApi(path, { enabled = true, refreshKey = 0 } = {}) {
     api
       .get(path)
       .then((payload) => {
-        if (!cancelled) setState({ data: payload.data, loading: false, error: null });
+        if (!cancelled) setState({ data: payload.data, meta: payload.meta || null, loading: false, error: null });
       })
       .catch((error) => {
-        if (!cancelled) setState({ data: null, loading: false, error });
+        if (!cancelled) setState({ data: null, meta: null, loading: false, error });
       });
     return () => {
       cancelled = true;

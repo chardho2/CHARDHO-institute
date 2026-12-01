@@ -1,7 +1,9 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { rmSync } from 'node:fs';
 import { createApp } from '../server/app.js';
+import config from '../server/config.js';
 import { seedDatabase, DEMO_ACCOUNTS } from '../server/seed.js';
 import { closeDatabase } from '../server/db.js';
 
@@ -20,6 +22,7 @@ before(async () => {
 after(() => {
   server?.close();
   closeDatabase();
+  rmSync(config.documentsDir, { recursive: true, force: true });
 });
 
 async function api(path, { method = 'GET', body, token, raw = false } = {}) {
@@ -32,6 +35,41 @@ async function api(path, { method = 'GET', body, token, raw = false } = {}) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (raw) return response;
+  let json = null;
+  try {
+    json = await response.json();
+  } catch {
+    /* empty body */
+  }
+  return { status: response.status, body: json };
+}
+
+const QUALIFICATION = {
+  qualificationLevel: "Bachelor's degree",
+  qualificationInstitution: 'Sri Sathya Sai Institute of Higher Learning',
+  qualificationYear: 2024,
+};
+
+const PDF_BYTES = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF');
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+
+async function uploadDocument({
+  token,
+  type = 'id_proof',
+  body = PDF_BYTES,
+  contentType = 'application/pdf',
+  filename = 'id-proof.pdf',
+}) {
+  const response = await fetch(`${baseUrl}/api/documents`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': contentType,
+      'x-document-type': type,
+      'x-file-name': encodeURIComponent(filename),
+    },
+    body,
+  });
   let json = null;
   try {
     json = await response.json();
@@ -313,6 +351,7 @@ test('enrollment stores the server-side fee, not a client-supplied amount', asyn
       phone: '+91 94926 20142',
       paymentMethod: 'UPI / QR',
       amount: 1,
+      ...QUALIFICATION,
       acceptTerms: true,
     },
   });
@@ -322,7 +361,15 @@ test('enrollment stores the server-side fee, not a client-supplied amount', asyn
   assert.match(res.body.data.reference, /^CHARDHO-ENR-/);
   assert.ok(res.body.data.termsAcceptedAt, 'terms acceptance timestamp is stored');
   assert.match(res.body.data.policyVersion, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(res.body.data.qualification.level, "Bachelor's degree");
+  assert.equal(res.body.data.qualification.year, 2024);
+  assert.ok(res.body.data.documentsAccess?.token, 'a scoped document token is issued with the enrollment');
+  assert.deepEqual(
+    res.body.data.documentsAccess.required,
+    ['id_proof', 'qualification_certificate'],
+  );
   state.enrollmentId = res.body.data.id;
+  state.documentToken = res.body.data.documentsAccess.token;
 });
 
 test('unknown courses cannot be enrolled into', async () => {
@@ -333,6 +380,7 @@ test('unknown courses cannot be enrolled into', async () => {
       track: 'With Placements',
       studentName: 'Test User',
       phone: '+919492620142',
+      ...QUALIFICATION,
       acceptTerms: true,
     },
   });
@@ -596,6 +644,8 @@ test('admin summary reports live institute metrics', async () => {
   assert.equal(summary.newEnquiries, 1);
   assert.ok(summary.guidanceLeads >= 3);
   assert.ok(summary.newGuidanceLeads >= 2);
+  assert.equal(typeof summary.pendingDocuments, 'number');
+  assert.equal(typeof summary.verifiedDocuments, 'number');
 });
 
 test('admin can inspect the database inventory', async () => {
@@ -605,6 +655,7 @@ test('admin can inspect the database inventory', async () => {
   assert.equal(res.body.data.tables.courses, 13);
   assert.equal(res.body.data.tables.users, 3);
   assert.ok(res.body.data.tables.guidance_leads >= 3);
+  assert.equal(res.body.data.tables.student_documents, 0);
   assert.ok(res.body.data.version);
 
   const forbidden = await api('/api/admin/database', { token: state.studentToken });
@@ -624,6 +675,156 @@ test('admin can list, filter and verify enrollments', async () => {
   });
   assert.equal(patched.status, 200);
   assert.equal(patched.body.data.status, 'verified');
+});
+
+// --------------------------------------------------------- Document review
+test('applicants open a scoped document session and see the required checklist', async () => {
+  const stateRes = await api('/api/documents', { token: state.documentToken });
+  assert.equal(stateRes.status, 200);
+  assert.equal(stateRes.body.data.enrollment.reference, state.enrollmentId);
+  assert.equal(stateRes.body.data.enrollment.qualification.institution, 'Sri Sathya Sai Institute of Higher Learning');
+  assert.equal(stateRes.body.data.summary.status, 'not_started');
+  assert.equal(stateRes.body.data.summary.requiredCount, 2);
+  assert.equal(stateRes.body.data.types.length, 4);
+  assert.ok(stateRes.body.data.maxBytes > 0);
+
+  const session = await api('/api/documents/session', {
+    method: 'POST',
+    body: { reference: state.enrollmentId, phone: '+91 94926 20142' },
+  });
+  assert.equal(session.status, 200);
+  assert.ok(session.body.data.token);
+  assert.equal(session.body.data.reference, state.enrollmentId);
+
+  const wrongPhone = await api('/api/documents/session', {
+    method: 'POST',
+    body: { reference: state.enrollmentId, phone: '+91 90000 00000' },
+  });
+  assert.equal(wrongPhone.status, 404);
+
+  const anonymous = await api('/api/documents');
+  assert.equal(anonymous.status, 401);
+
+  const student = await api('/api/documents', { token: state.studentToken });
+  assert.equal(student.status, 200, 'a signed-in student can use the portal session');
+});
+
+test('document uploads validate real file bytes and enforce the file rules', async () => {
+  const idUpload = await uploadDocument({ token: state.documentToken, type: 'id_proof' });
+  assert.equal(idUpload.status, 201, JSON.stringify(idUpload.body));
+  assert.equal(idUpload.body.data.document.status, 'pending');
+  assert.equal(idUpload.body.data.summary.status, 'pending');
+  assert.equal(idUpload.body.data.summary.uploadedCount, 1);
+  state.idDocumentId = idUpload.body.data.document.id;
+
+  const certificate = await uploadDocument({
+    token: state.documentToken,
+    type: 'qualification_certificate',
+    body: PNG_BYTES,
+    contentType: 'image/png',
+    filename: 'degree-certificate.png',
+  });
+  assert.equal(certificate.status, 201, JSON.stringify(certificate.body));
+  assert.equal(certificate.body.data.document.mimeType, 'image/png');
+  assert.equal(certificate.body.data.documents.length, 2);
+  assert.equal(certificate.body.data.summary.verifiedCount, 0);
+  state.certificateDocumentId = certificate.body.data.document.id;
+
+  const disguised = await uploadDocument({
+    token: state.documentToken,
+    type: 'marksheet',
+    body: Buffer.from('<html>not a document</html>'),
+    contentType: 'application/pdf',
+    filename: 'fake.pdf',
+  });
+  assert.equal(disguised.status, 415);
+  assert.equal(disguised.body.error.code, 'unsupported_document_type');
+
+  const missingType = await uploadDocument({ token: state.documentToken, type: 'unknown' });
+  assert.equal(missingType.status, 422);
+
+  const download = await api(`/api/documents/${state.idDocumentId}/file`, {
+    token: state.documentToken,
+    raw: true,
+  });
+  assert.equal(download.status, 200);
+  assert.match(download.headers.get('content-disposition') || '', /attachment/);
+  assert.equal(download.headers.get('x-content-type-options'), 'nosniff');
+  const bytes = Buffer.from(await download.arrayBuffer());
+  assert.equal(bytes.subarray(0, 5).toString('ascii'), '%PDF-');
+
+  const adminDownload = await api(`/api/admin/documents/${state.idDocumentId}/file`, {
+    token: state.adminToken,
+    raw: true,
+  });
+  assert.equal(adminDownload.status, 200);
+});
+
+test('admissions staff verify and reject documents with an applicant-visible reason', async () => {
+  const forbidden = await api('/api/admin/documents', { token: state.studentToken });
+  assert.equal(forbidden.status, 403);
+
+  const pending = await api('/api/admin/documents?status=pending', { token: state.adminToken });
+  assert.equal(pending.status, 200);
+  assert.ok(pending.body.meta.counts.pending >= 2);
+  const row = pending.body.data.find((document) => document.id === state.idDocumentId);
+  assert.ok(row, 'the uploaded ID appears in the review queue');
+  assert.equal(row.studentName, 'Naveen Kumar M.');
+  assert.equal(row.enrollmentReference, state.enrollmentId);
+  assert.equal(row.qualificationLevel, "Bachelor's degree");
+
+  const verified = await api(`/api/admin/documents/${state.idDocumentId}`, {
+    method: 'PATCH',
+    token: state.adminToken,
+    body: { status: 'verified', notes: 'Name and photo match the enrollment.' },
+  });
+  assert.equal(verified.status, 200);
+  assert.equal(verified.body.data.status, 'verified');
+  assert.equal(verified.body.data.reviewNotes, 'Name and photo match the enrollment.');
+
+  const noReason = await api(`/api/admin/documents/${state.certificateDocumentId}`, {
+    method: 'PATCH',
+    token: state.adminToken,
+    body: { status: 'rejected' },
+  });
+  assert.equal(noReason.status, 422, 'a rejection must include a reason');
+
+  const rejected = await api(`/api/admin/documents/${state.certificateDocumentId}`, {
+    method: 'PATCH',
+    token: state.adminToken,
+    body: { status: 'rejected', notes: 'The degree seal is cut off. Upload the full page.' },
+  });
+  assert.equal(rejected.status, 200);
+  assert.equal(rejected.body.data.status, 'rejected');
+
+  const applicantView = await api('/api/documents', { token: state.documentToken });
+  assert.equal(applicantView.body.data.summary.status, 'action_required');
+  assert.equal(applicantView.body.data.summary.verifiedCount, 1);
+  const rejectedRow = applicantView.body.data.documents.find(
+    (document) => document.id === state.certificateDocumentId,
+  );
+  assert.equal(rejectedRow.status, 'rejected');
+  assert.match(rejectedRow.reviewNotes, /full page/);
+
+  const locked = await api(`/api/documents/${state.idDocumentId}`, {
+    method: 'DELETE',
+    token: state.documentToken,
+  });
+  assert.equal(locked.status, 409);
+  assert.equal(locked.body.error.code, 'document_locked');
+
+  const replacement = await uploadDocument({
+    token: state.documentToken,
+    type: 'qualification_certificate',
+    body: Buffer.concat([PNG_BYTES, Buffer.from('replacement')]),
+    contentType: 'image/png',
+    filename: 'degree-full-page.png',
+  });
+  assert.equal(replacement.status, 201);
+  assert.equal(replacement.body.data.document.status, 'pending');
+  assert.equal(replacement.body.data.document.reviewNotes, null);
+  assert.equal(replacement.body.data.summary.status, 'pending');
+  assert.equal(replacement.body.data.documents.length, 2, 'replacing a file keeps one row per type');
 });
 
 test('admin can publish courses and they appear in the public catalog', async () => {
@@ -779,7 +980,7 @@ test('the React app and its assets are served by the API server', async () => {
   const manifestJson = await manifest.json();
   assert.equal(manifestJson.display, 'standalone');
   for (const shortcut of manifestJson.shortcuts) {
-    assert.match(shortcut.url, /^\/(courses|guidance|verify|portal\/student)$/);
+    assert.match(shortcut.url, /^\/(courses|guidance|verify|documents|portal\/student)$/);
   }
 
   // Client-side routes must return the shell, not a 404.

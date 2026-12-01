@@ -3,7 +3,8 @@
 The Hindupur campus platform: a **React 19 + Vite** frontend (premium light/dark
 design, installable PWA) on top of a real **Express + SQLite** backend that
 persists the catalog, faculty, enrollments, certificates, enquiries, notes and
-the three role portals.
+the three role portals. Applicants can upload qualification and ID documents
+into a private review queue that admissions staff verify or reject.
 
 - **Frontend:** React 19, React Router 7, Vite 8, Tailwind CSS 4, lucide-react,
   jsPDF (lazy-loaded for syllabus and certificate PDFs)
@@ -11,7 +12,7 @@ the three role portals.
   by the API, with lead capture for the admissions team
 - **Runtime:** Node.js 22.5+ (uses the built-in `node:sqlite`)
 - **Backend:** Express 4, Zod validation on every write
-- **Database:** SQLite (single file, WAL mode, 11 tables)
+- **Database:** SQLite (single file, WAL mode, 12 tables)
 - **Auth:** bcrypt password hashes + JWT access tokens with revocable sessions,
   HMAC-hashed OTPs, campus PIN for admin
 - **Serving:** Express serves the Vite build (`web/site`) with SPA fallback, so
@@ -59,6 +60,7 @@ These accounts are **not created when `NODE_ENV=production`** unless
 | `/courses/:id` | Syllabus, dual fee tracks, seat reservation, syllabus PDF |
 | `/faculty` | Public mentor directory from the database |
 | `/verify` | Public credential registry (`?credential=CHARDHO-…` deep links) |
+| `/documents` | Applicant/student document centre: upload ID + qualification files, track verification |
 | `/contact` | Counselling request form + campus details |
 | `/guidance` | 5-question fit check → ranked programs, fee tracks and advisor callback |
 | `/terms` | Terms & Conditions (admissions, conduct, certificates, placement support) |
@@ -67,7 +69,7 @@ These accounts are **not created when `NODE_ENV=production`** unless
 | `/portals` | Portal chooser |
 | `/portal/student` | Sign in (password or OTP) → dashboard, notes, certificates |
 | `/portal/faculty` | Sign in → publish notes, batch students, profile |
-| `/portal/admin` | Password + PIN → KPIs, enrollments, catalog, certificates, enquiries, database |
+| `/portal/admin` | Password + PIN → KPIs, enrollments, **document review**, catalog, certificates, enquiries, database |
 
 The three dashboards are protected by role: a signed-in student opening the admin
 portal sees an explanation rather than any administrative data.
@@ -87,7 +89,7 @@ web/                        React frontend (Vite root)
     components/             Header, Footer, Layout, UI kit, cards, modals, assistant
     context/                Theme, Toast and Auth providers
     lib/                    API client, hooks, formatters, PDF generators
-    pages/                  Home, Courses, Detail, Guidance, Faculty, Verify, Contact, Legal…
+    pages/                  Home, Courses, Detail, Guidance, Faculty, Verify, Documents, Contact, Legal…
     pages/portals/          Student, Faculty and Admin workspaces
 manifest.webmanifest        PWA manifest (installable on Android/iOS/desktop)
 icon-192.png, icon-512.png  Install icons (incl. maskable), apple-touch-icon, favicons
@@ -100,8 +102,8 @@ server/
   db.js                     SQLite connection, schema, query helpers, transactions
   schema.sql                Tables and indexes
   seed.js, seed-data.json   First-boot campus catalog
-  routes/                   public, auth, student, faculty, admin
-  middleware/               auth, validation, rate limiting, error handling
+  routes/                   public, auth, documents, student, faculty, admin
+  middleware/               auth, document auth, validation, rate limiting, error handling
   lib/                      guidance engine, passwords, tokens, OTP, IDs, serializers
   scripts/                  DB reset, demo cohort, DB stats, admin bootstrap
 tests/
@@ -172,12 +174,40 @@ each card.
 
 ---
 
+## Qualification & document verification
+
+The enrollment form captures the applicant's highest qualification (level,
+institution and year) and then opens a secure document centre at `/documents`.
+Applicants upload, replace or remove:
+
+- a **government photo ID** (required),
+- the **highest qualification certificate** (required),
+- a latest marksheet and passport photo (optional).
+
+Files are limited to 5 MB, accepted only as real PDF/JPEG/PNG bytes (the server
+checks file signatures, not the browser's MIME header), stored under
+`server/data/documents` outside the web root with `0600` permissions, and given a
+SHA-256 checksum. One file of each type is kept per enrollment. Verified files
+are locked; rejected files show the reviewer's note and can be replaced.
+
+Admissions staff open **Admin → Documents**, filter by status, download the file
+and mark it verified or rejected. Rejection requires a note. Applicants see the
+status checklist immediately; the two required files must both be verified for
+the summary to read **Verified**.
+
+If an applicant loses the tab, `/documents` can reopen the session with the
+enrollment reference plus the phone number used. Signed-in students can open the
+same page from the student portal without re-entering the reference.
+
+---
+
 ## Database
 
 A real SQLite database ships with the backend — no separate server to install.
-It is created on first boot at `server/data/chardho.db`, with 11 tables covering
+It is created on first boot at `server/data/chardho.db`, with 12 tables covering
 accounts, sessions, OTPs, the catalog, faculty, enrollments, enquiries,
-certificates, study notes and guidance leads. Enrollment, enquiry and guidance
+certificates, study notes, guidance leads and admission document metadata.
+Enrollment, enquiry and guidance
 rows also carry the consent timestamp and accepted `policy_version`. The file is git-ignored runtime state; the schema
 lives in [`server/schema.sql`](server/schema.sql) and full documentation, an ERD
 and example queries are in [`docs/DATABASE.md`](docs/DATABASE.md).
@@ -189,8 +219,13 @@ npm run db:reset     # drop and re-seed (development only)
 ```
 
 Admins can read a read-only inventory at `GET /api/admin/database` and the
-**Database** tab in the admin portal renders it live. Backups are a single file:
-`sqlite3 server/data/chardho.db ".backup backup.db"`.
+**Database** tab in the admin portal renders it live. Back up **both** the
+database and the private document directory:
+
+```bash
+sqlite3 server/data/chardho.db ".backup backup.db"
+tar -czf documents-backup.tgz -C server/data documents
+```
 
 ---
 
@@ -206,6 +241,10 @@ Admins can read a read-only inventory at `GET /api/admin/database` and the
   `/api/contact`; fees are always computed server-side.
 - Verification calls `GET /api/certificates/:id`; the result renders the live
   registry record and can download a PDF built with jsPDF.
+- Enrollment returns a seven-day, enrollment-scoped document token. The
+  documents page sends it in the `Authorization` header (never the URL), uploads
+  raw PDF/JPEG/PNG bytes, and shows the live verified/rejected status. Signed-in
+  students use their normal portal session instead.
 - The guidance page posts the five answers to `/api/guidance/recommend`, and the
   assistant posts questions to `/api/guidance/ask`; completed plans go to
   `/api/guidance/leads` (with `consent: true`) and appear in the admin queue.
@@ -270,11 +309,12 @@ All responses are JSON. Success bodies use `{ "data": ... }` (lists add
 | `POST` | `/api/guidance/recommend` | Rank the catalog for a 5-answer profile |
 | `POST` | `/api/guidance/ask` | Automated course-guide reply |
 | `POST` | `/api/guidance/leads` | Store a fit-check plan / callback request |
+| `POST` | `/api/documents/session` | Reopen an applicant document session with `{ reference, phone }` |
 
 ```bash
 curl -X POST localhost:3000/api/enrollments \
   -H 'content-type: application/json' \
-  -d '{"courseId":"fs-web","track":"With Placements","studentName":"Ravi Teja","phone":"+91 90123 45678","acceptTerms":true}'
+  -d '{"courseId":"fs-web","track":"With Placements","studentName":"Ravi Teja","phone":"+91 90123 45678","qualificationLevel":"Diploma","qualificationInstitution":"Sri Sathya Sai Institute","qualificationYear":2024,"acceptTerms":true}'
 ```
 
 Response (`201`):
@@ -289,13 +329,43 @@ Response (`201`):
     "status": "pending",
     "paymentMethod": "UPI / QR",
     "termsAcceptedAt": "2026-11-30T12:47:45.834Z",
-    "policyVersion": "2026-11-30"
+    "policyVersion": "2026-11-30",
+    "qualification": { "level": "Bachelor's degree", "institution": "Sri Sathya Sai Institute", "year": 2024 },
+    "documentsAccess": {
+      "token": "<7-day scoped JWT>",
+      "expiresAt": "2026-12-07T12:47:45.834Z",
+      "required": ["id_proof", "qualification_certificate"],
+      "path": "/documents"
+    }
   },
   "message": "Seat reserved for Ravi Teja in Full-Stack Development (With Placements). ..."
 }
 ```
 
 The client cannot choose the fee: `amount` is always read from the course record. It also cannot choose the consent timestamp or policy version — both are written by the server.
+
+### Documents (applicant document token **or** `role: student`)
+
+Uploads use the raw request body, so no multipart parser is needed. Send
+`content-type: application/pdf|image/jpeg|image/png`, `x-document-type:
+id_proof|qualification_certificate|marksheet|photo`, and an optional
+`x-file-name` (URL-encoded). The body must be the file bytes, max 5 MB.
+
+| Method | Path | Description |
+| ------ | ---- | ----------- |
+| `GET` | `/api/documents` | Checklist, qualification and documents for the scoped enrollment |
+| `POST` | `/api/documents` | Upload/replace one file (raw body; headers above) |
+| `GET` | `/api/documents/:id/file` | Authenticated download (`Content-Disposition: attachment`, no-store) |
+| `DELETE` | `/api/documents/:id` | Remove a pending/rejected file |
+
+```bash
+curl -X POST localhost:3000/api/documents \
+  -H "authorization: Bearer $DOC_TOKEN" \
+  -H 'content-type: application/pdf' \
+  -H 'x-document-type: id_proof' \
+  -H 'x-file-name: aadhaar.pdf' \
+  --data-binary @aadhaar.pdf
+```
 
 ### Auth
 
@@ -345,6 +415,9 @@ student must be enrolled in the course.
 | `PATCH` | `/api/admin/guidance/:id` | `{ status, notes? }` triage |
 | `GET` | `/api/admin/enrollments?status=&q=&limit=&offset=` | Enrollment register |
 | `PATCH` | `/api/admin/enrollments/:id` | `{ status, notes? }` |
+| `GET` | `/api/admin/documents?status=&q=&limit=&offset=` | Document review queue + status counts |
+| `GET` | `/api/admin/documents/:id/file` | Download a document for review |
+| `PATCH` | `/api/admin/documents/:id` | `{ status: verified\|rejected, notes? }` — rejection requires notes |
 | `GET` | `/api/admin/enquiries` | Contact requests |
 | `PATCH` | `/api/admin/enquiries/:id` | `{ status }` (`new/contacted/closed`) |
 | `GET` | `/api/admin/courses` | All courses (including archived) |
@@ -364,8 +437,10 @@ student must be enrolled in the course.
 
 `users` → `sessions`, `otp_codes`, `enrollments`, `certificates`, `faculty_notes`.
 Public content lives in `courses`, `faculty`, `announcements`; enquiries in
-`enquiries`; structured fit-check answers and recommendations in `guidance_leads`. Money is stored as whole rupees (`amount_inr`); timestamps are
-ISO-8601 UTC strings. Courses are archived (`is_published = 0`) instead of being
+`enquiries`; structured fit-check answers and recommendations in
+`guidance_leads`; admission file metadata, checksums and review decisions in
+`student_documents` (one row per enrollment + document type). Money is stored as
+whole rupees (`amount_inr`); timestamps are ISO-8601 UTC strings. Courses are archived (`is_published = 0`) instead of being
 deleted so enrollment history stays intact.
 
 ---
@@ -404,6 +479,11 @@ default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
 - Rate limits: 600 API requests / 15 min / IP, 12 auth attempts / 15 min,
   30 public writes / hour, 120 certificate lookups / 15 min. Successful logins
   are not counted. Limits are in-memory (per process).
+- Admission files are signature-checked (PDF/JPEG/PNG), capped at 5 MB, written
+  with `0600` under `server/data/documents` (git-ignored, outside the web root)
+  and never served inline. Metadata, SHA-256, reviewer and status live in SQLite;
+  downloads require a student session or a seven-day token scoped to one
+  enrollment. Rejection notes are required so applicants always see why.
 - Helmet is applied with a restrictive CSP (same-origin scripts, images and
   connections; inline styles for the theme bootstrap; Google Fonts allowed).
   `X-Frame-Options`/`frame-ancestors` are deliberately relaxed so the site can
@@ -433,8 +513,9 @@ default it uses same-origin `/api` (Vite proxies to `localhost:3000` in dev).
    ADMIN_EMAIL=director@chardho.com ADMIN_PASSWORD='long-strong-password' npm run create-admin
    ```
    (Or set `ADMIN_EMAIL`/`ADMIN_PASSWORD` before the first boot on an empty DB.)
-4. Put the SQLite file (`DB_PATH`) on a persistent volume and back it up with
-   `sqlite3 chardho.db ".backup backup.db"` (or snapshot the volume).
+4. Put the SQLite file (`DB_PATH`) **and** `server/data/documents`
+   (`DOCUMENTS_DIR`) on a persistent volume. Back up both with
+   `sqlite3 chardho.db ".backup backup.db"` and a filesystem snapshot.
 5. Run behind TLS with a process manager (`systemd`, `pm2`, Docker, or the
    platform's Node runtime). Health check: `GET /api/health`.
 6. Where structural changes are expected at scale, move to Postgres: only
@@ -459,12 +540,13 @@ npm test        # runs a Vite build first, then the suites
   fee integrity, validation, contact, certificate verification/revocation,
   password + OTP login, logout revocation, student/faculty/admin RBAC, course
   CRUD, announcements, admin metrics, error envelopes, and the React build being
-  served with SPA fallback (including immutable asset caching).
+  served with SPA fallback (including immutable asset caching), plus document
+  upload signature checks, token scoping, rejection reasons and admin review.
 - `tests/frontend.test.js` — verifies the React toolchain and design tokens,
   every route, the API client's token handling, page→endpoint wiring, legal
   policy pages, consent enforcement, security headers, accessibility
-  affordances, PWA icons/manifest, the site-wide guidance assistant
-  and the removal of the legacy static implementation.
+  affordances, PWA icons/manifest, the site-wide guidance assistant, document
+  upload/review wiring and the removal of the legacy static implementation.
 
 Tests use an in-memory database and a throwaway JWT secret; they never touch
 `server/data/chardho.db`.
@@ -493,4 +575,6 @@ npm run create-admin -- <email> <password>
 - **Multi-instance scaling / managed database:** SQLite and in-memory rate
   limits assume one process. Migrate to Postgres + a shared limiter store when
   you need horizontal scaling.
-- **File uploads:** course images are URLs (as the admin form already expects).
+- **Cloud document scanning / OCR:** uploads are type- and size-checked and
+  reviewed by a human, but there is no antivirus, OCR or third-party KYC
+  integration. Course images remain URLs (as the admin form expects).

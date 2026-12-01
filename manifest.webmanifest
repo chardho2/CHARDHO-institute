@@ -65,6 +65,12 @@
       "short_name": "Guidance",
       "description": "Find the right program in 60 seconds",
       "url": "/guidance"
+    },
+    {
+      "name": "Upload Documents",
+      "short_name": "Documents",
+      "description": "Upload ID and qualification documents and track verification",
+      "url": "/documents"
     }
   ]
 }

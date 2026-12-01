@@ -24,6 +24,7 @@ const pages = {
   Faculty: read('web/src/pages/FacultyPage.jsx'),
   Guidance: read('web/src/pages/GuidancePage.jsx'),
   Verify: read('web/src/pages/VerifyPage.jsx'),
+  Documents: read('web/src/pages/DocumentsPage.jsx'),
   Contact: read('web/src/pages/ContactPage.jsx'),
   Legal: read('web/src/pages/LegalPage.jsx'),
   Student: read('web/src/pages/portals/StudentPortal.jsx'),
@@ -98,6 +99,7 @@ test('every public page and portal has a React route', () => {
     'privacy',
     'faculty',
     'verify',
+    'documents',
     'contact',
     'portals',
     'portal/student',
@@ -133,12 +135,56 @@ test('pages talk to the real backend endpoints', () => {
   assert.match(pages.Admin, /\/api\/admin\/enrollments/);
   assert.match(pages.Admin, /\/api\/admin\/database/);
   assert.match(pages.Admin, /\/api\/admin\/guidance/);
+  assert.match(pages.Admin, /\/api\/admin\/documents/);
+  assert.match(pages.Documents, /documentsApi\.upload/);
+  assert.ok(read('web/src/lib/documents.js').includes('/api/documents'), 'document client targets the API');
   assert.match(pages.Guidance, /\/api\/guidance\/recommend/);
   assert.match(pages.Guidance, /\/api\/guidance\/leads/);
   assert.match(read('web/src/components/GuidanceAssistant.jsx'), /\/api\/guidance\/ask/);
   assert.match(read('web/src/components/EnrollModal.jsx'), /acceptTerms/);
   assert.match(pages.Contact, /consent: accepted/);
   assert.match(pages.Guidance, /consent: accepted/);
+});
+
+test('applicants upload ID and qualification files and staff track verification', () => {
+  const page = pages.Documents;
+  const modal = read('web/src/components/EnrollModal.jsx');
+  const client = read('web/src/lib/documents.js');
+  const footer = read('web/src/components/Footer.jsx');
+  const student = pages.Student;
+  const admin = pages.Admin;
+
+  assert.ok(app.includes('path="documents"'));
+  assert.ok(page.includes('Qualification & document verification'));
+  const documentTypes = read('server/lib/documents.js');
+  assert.ok(documentTypes.includes('Government photo ID'));
+  assert.ok(documentTypes.includes('Highest qualification certificate'));
+  assert.ok(page.includes('documentsApi.upload(activeToken, type, file)'));
+  assert.ok(page.includes('reviewNotes'));
+  assert.ok(page.includes('storeDocumentToken'));
+  assert.ok(page.includes('sessionStorage') === false, 'token storage is isolated in the client helper');
+
+  assert.ok(modal.includes('qualificationLevel'));
+  assert.ok(modal.includes('qualificationInstitution'));
+  assert.ok(modal.includes('qualificationYear'));
+  assert.ok(modal.includes('Upload ID &amp; certificate'));
+  assert.ok(modal.includes('storeDocumentToken'));
+
+  assert.ok(client.includes('chardho.docToken'));
+  assert.ok(client.includes("'x-document-type'"));
+  assert.ok(client.includes("'x-file-name'"));
+  assert.ok(client.includes('/session'));
+  assert.ok(client.includes('/file'));
+
+  assert.ok(student.includes('to="/documents"'));
+  assert.ok(footer.includes('to="/documents"'));
+
+  assert.ok(admin.includes('/api/admin/documents?limit=100'));
+  assert.ok(admin.includes('Admission document review'));
+  assert.ok(admin.includes('Confirm rejection'));
+  assert.ok(admin.includes('Reason for rejection'));
+  assert.ok(admin.includes('qualification?.level'));
+  assert.ok(admin.includes('Review documents'));
 });
 
 test('accessibility and touch ergonomics are built in', () => {
@@ -245,7 +291,7 @@ test('the installable PWA points at correct icons and React routes', () => {
   assert.ok(manifest.icons.some((icon) => icon.purpose === 'maskable'));
 
   for (const shortcut of manifest.shortcuts || []) {
-    assert.match(shortcut.url, /^\/(courses|guidance|verify|portal\/student)$/, `stale shortcut: ${shortcut.url}`);
+    assert.match(shortcut.url, /^\/(courses|guidance|verify|documents|portal\/student)$/, `stale shortcut: ${shortcut.url}`);
   }
   assert.deepEqual(pngSize('favicon-32.png'), { width: 32, height: 32 });
   assert.deepEqual(pngSize('apple-touch-icon.png'), { width: 180, height: 180 });

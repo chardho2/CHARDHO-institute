@@ -96,6 +96,9 @@ CREATE TABLE IF NOT EXISTS enrollments (
   notes          TEXT,
   terms_accepted_at TEXT,
   policy_version    TEXT,
+  qualification_level        TEXT,
+  qualification_institution  TEXT,
+  qualification_year         INTEGER,
   created_at     TEXT NOT NULL,
   updated_at     TEXT NOT NULL
 );
@@ -166,3 +169,24 @@ CREATE TABLE IF NOT EXISTS faculty_notes (
   created_at       TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_notes_faculty ON faculty_notes(faculty_user_id, created_at DESC);
+
+-- Admission documents are stored as files under server/data/documents; this
+-- table holds metadata, status and the audit trail. One active file per type.
+CREATE TABLE IF NOT EXISTS student_documents (
+  id            TEXT PRIMARY KEY,
+  enrollment_id TEXT NOT NULL REFERENCES enrollments(id) ON DELETE CASCADE,
+  doc_type      TEXT NOT NULL CHECK (doc_type IN ('id_proof', 'qualification_certificate', 'marksheet', 'photo')),
+  original_name TEXT NOT NULL,
+  mime_type     TEXT NOT NULL CHECK (mime_type IN ('application/pdf', 'image/jpeg', 'image/png')),
+  size_bytes    INTEGER NOT NULL CHECK (size_bytes > 0),
+  sha256        TEXT NOT NULL,
+  storage_key   TEXT NOT NULL UNIQUE,
+  status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'verified', 'rejected')),
+  review_notes  TEXT,
+  reviewed_by   TEXT REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at   TEXT,
+  uploaded_at   TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_documents_enrollment_type ON student_documents(enrollment_id, doc_type);
+CREATE INDEX IF NOT EXISTS idx_documents_status ON student_documents(status, uploaded_at DESC);

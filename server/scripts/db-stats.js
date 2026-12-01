@@ -21,6 +21,7 @@ const TABLES = [
   'certificates',
   'faculty_notes',
   'guidance_leads',
+  'student_documents',
 ];
 
 function humanBytes(bytes) {

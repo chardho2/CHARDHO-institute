@@ -52,7 +52,7 @@ const CONTENT = {
           'Submitting the online reservation form records a request to join a program and the fee track you selected. It is not a confirmed admission.',
           'Admission is confirmed only after the admissions desk verifies your details, you accept these terms, and the applicable fee is paid or an approved instalment plan is in place. Seats are held for seven calendar days from reservation unless the desk agrees otherwise in writing.',
           'We may decline or cancel an admission where information supplied is false or incomplete, where fees are not paid, or where admitting the applicant would breach campus safety or capacity limits. Fees paid for a declined admission are refunded under the Fee & Refund Policy.',
-          'Students must provide a valid government photo ID, proof of age and the highest qualification certificate at the time of joining. Original documents may be inspected.',
+          'Students must provide a valid government photo ID, proof of age and the highest qualification certificate at the time of joining. Applicants can upload these through the secure document centre; the admissions desk reviews and marks each file verified or rejected with a reason. Original documents may be inspected at the campus.',
         ],
       },
       {
@@ -292,7 +292,7 @@ const CONTENT = {
     summary:
       'What the campus collects, why it is needed, the technical controls that protect it, how long it is kept, and the rights you can exercise.',
     intro:
-      'This notice covers this website, the student/faculty/admin portals, the course-guidance assistant and admissions records at the Hindupur campus. We collect the minimum needed to advise, teach and certify students.',
+      'This notice covers this website, the student/faculty/admin portals, the secure document centre, the course-guidance assistant and admissions records at the Hindupur campus. We collect the minimum needed to advise, verify eligibility, teach and certify students.',
     sections: [
       {
         id: 'collect',
@@ -300,6 +300,7 @@ const CONTENT = {
         bullets: [
           'Contact details you submit — name, phone, email, course of interest and message on enquiry, enrollment, guidance and callback forms.',
           'Admission and student records — roll number, department, batch, fee track, payment preference, instalment status, attendance, assessment and certificate records.',
+          'Admission documents — the government photo ID, highest qualification certificate and any optional marksheet or passport photo you upload, plus the file name, size, checksum, review status and reviewer note. These files are private and are never shown on the public certificate registry.',
           'Guidance answers — the five fit-check answers, the recommended program and the match score, so an advisor can continue the conversation.',
           'Portal account data — hashed password, session records, OTP issue/expiry metadata and account status.',
           'Technical logs — IP address, browser user-agent, request path and response time for security, rate limiting and troubleshooting.',
@@ -340,6 +341,7 @@ const CONTENT = {
           'Portal sessions use signed JWTs tied to revocable server-side session rows, with a 12-hour expiry. Logout and account deactivation revoke access immediately.',
           'Login OTPs are stored as HMAC hashes, expire in 10 minutes and are consumed on use.',
           'Role-based access control separates student, faculty and admin data; students can read only their own records and mentors only their own notes.',
+          'Uploaded admission documents are checked by file signature (PDF, JPEG or PNG only), capped at 5 MB each, stored outside the public web root with restricted filesystem permissions, and served only through an authenticated download route that forces an attachment and disables caching. A document access token is scoped to one enrollment and expires after seven days.',
           'All database access uses prepared statements with Zod validation on every write.',
           'Rate limits protect the API, login and public forms; authenticated API responses are marked no-store so shared proxies cannot cache them.',
           'A restrictive Content-Security-Policy limits scripts, styles and images to this origin and Google Fonts, and blocks plugins and cross-origin form posts. No-referrer, nosniff and a camera/microphone/geolocation permissions policy are sent with every response. Production deployments serve the site over HTTPS.',
@@ -355,6 +357,7 @@ const CONTENT = {
           rows: [
             ['Enquiries and guidance leads', '24 months from last contact, unless you enrol'],
             ['Enrollment, fee and attendance records', '7 years after the program ends (financial and certification needs)'],
+            ['Admission documents', 'Until verification is complete and the admission file is closed; rejected files can be replaced or removed by the applicant and are purged when no longer needed'],
             ['Certificate and verification records', 'Permanent while the credential must remain verifiable; revoked records are kept as revoked'],
             ['Active sessions', '12 hours, then expired; revoked sessions are retained for audit'],
             ['OTP codes', '10 minutes, then unusable; expired rows are purged'],

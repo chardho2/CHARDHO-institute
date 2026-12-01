@@ -74,6 +74,11 @@ export const config = Object.freeze({
   trustProxy: int(process.env.TRUST_PROXY, 1),
 
   dbPath,
+  // Private admission documents live beside the database, outside the web root.
+  documentsDir: resolve(
+    repoRoot,
+    process.env.DOCUMENTS_DIR || resolve(dataDir, isTest ? 'documents-test' : 'documents'),
+  ),
   repoRoot,
   // Brand images, icons and the manifest live at the repo root.
   staticDir: repoRoot,

@@ -84,6 +84,11 @@ export function serializeEnrollment(row) {
     notes: row.notes,
     termsAcceptedAt: row.terms_accepted_at ?? null,
     policyVersion: row.policy_version ?? null,
+    qualification: {
+      level: row.qualification_level ?? null,
+      institution: row.qualification_institution ?? null,
+      year: row.qualification_year ?? null,
+    },
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
