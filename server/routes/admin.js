@@ -8,6 +8,7 @@ import { ApiError } from '../lib/errors.js';
 import { validate } from '../middleware/validate.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { credentialId } from '../lib/ids.js';
+import { nextCertificateSerial } from '../lib/certificates.js';
 import {
   readDocumentFile,
   serializeDocument,
@@ -754,10 +755,12 @@ router.post('/certificates', validate({ body: issueCertificateSchema }), (req, r
     month: 'long',
     day: 'numeric',
   });
+  const serial = nextCertificateSerial();
   run(
-    `INSERT INTO certificates (id, user_id, student_name, course_id, course_title, issued_on, grade, status, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+    `INSERT INTO certificates (id, serial_no, user_id, student_name, course_id, course_title, issued_on, grade, status, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
     id,
+    serial,
     ownerId,
     studentName,
     course.id,
@@ -769,7 +772,7 @@ router.post('/certificates', validate({ body: issueCertificateSchema }), (req, r
   );
   res.status(201).json({
     data: serializeCertificate(get('SELECT * FROM certificates WHERE id = ?', id)),
-    message: `Issued credential ${id} for ${studentName}.`,
+    message: `Issued credential ${id} (serial ${serial}) for ${studentName}.`,
   });
 });
 

@@ -124,6 +124,7 @@ CREATE INDEX IF NOT EXISTS idx_enquiries_created ON enquiries(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS certificates (
   id            TEXT PRIMARY KEY,
+  serial_no     TEXT,
   user_id       TEXT REFERENCES users(id) ON DELETE SET NULL,
   student_name  TEXT NOT NULL,
   course_id     TEXT REFERENCES courses(id) ON DELETE SET NULL,

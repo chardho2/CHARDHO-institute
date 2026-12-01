@@ -11,6 +11,7 @@ import config from '../config.js';
 import { get, run, transaction } from '../db.js';
 import { hashPassword } from '../lib/passwords.js';
 import { POLICY_VERSION } from '../lib/policies.js';
+import { nextCertificateSerial } from '../lib/certificates.js';
 import { DEMO_ACCOUNTS } from '../seed.js';
 
 if (!config.demoMode) {
@@ -169,9 +170,10 @@ const summary = transaction(() => {
     if (!owner) continue;
     const issued = new Date(Date.now() - certificate.daysAgo * 86_400_000);
     run(
-      `INSERT INTO certificates (id, user_id, student_name, course_id, course_title, issued_on, grade, status, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', NULL, ?)`,
+      `INSERT INTO certificates (id, serial_no, user_id, student_name, course_id, course_title, issued_on, grade, status, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', NULL, ?)`,
       certificate.id,
+      nextCertificateSerial(Number(issued.toISOString().slice(0, 4))),
       owner.id,
       certificate.student,
       course.id,

@@ -22,9 +22,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, getToken } from '../../lib/api';
+import { api, API_BASE, getToken } from '../../lib/api';
 import { useApi, useDebounced } from '../../lib/hooks';
 import { formatDate, formatDateTime, money } from '../../lib/format';
+import { downloadCertificate } from '../../lib/pdf';
 import { BATCHES, DAYS, dayLabel, formatTime } from '../../lib/timetable';
 import { useAuth } from '../../context/AuthProvider';
 import { useToast } from '../../context/ToastProvider';
@@ -57,7 +58,6 @@ const EMPTY_SLOT = {
   title: 'Core concepts',
   isPublished: true,
 };
-const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
 
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes)) return '';
@@ -266,6 +266,18 @@ function AdminDashboard({ user }) {
       refreshAll();
     } catch (error) {
       push(error.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const downloadCertificatePdf = async (certificate) => {
+    setBusy(`cert:${certificate.credentialId}`);
+    try {
+      await downloadCertificate(certificate);
+      push('Certificate PDF with QR code downloaded.', 'success');
+    } catch {
+      push('Could not build the certificate PDF in this browser.', 'error');
     } finally {
       setBusy(null);
     }
@@ -1176,7 +1188,7 @@ function AdminDashboard({ user }) {
             <div>
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">Credential registry</h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {certificateRows.length} credentials · every ID verifies publicly.
+                {certificateRows.length} credentials · serial numbers, QR codes and public verification.
               </p>
             </div>
             <Button size="sm" onClick={() => setCertificateModal(true)}>
@@ -1187,7 +1199,7 @@ function AdminDashboard({ user }) {
 
           <div className="card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[700px] text-left text-xs">
+              <table className="w-full min-w-[860px] text-left text-xs">
                 <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:bg-white/5 dark:text-slate-400">
                   <tr>
                     <th className="px-4 py-3 font-extrabold">Credential</th>
@@ -1200,9 +1212,36 @@ function AdminDashboard({ user }) {
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                   {certificateRows.map((certificate) => (
                     <tr key={certificate.credentialId}>
-                      <td className="px-4 py-3 font-mono text-[11px] font-bold text-slate-900 dark:text-white">
-                        {certificate.credentialId}
-                        <p className="font-sans text-[10px] font-normal text-slate-400">{certificate.issuedOn}</p>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          {certificate.qrCodePath && (
+                            <a
+                              href={`${API_BASE}${certificate.qrCodePath}?format=png`}
+                              target="_blank"
+                              rel="noreferrer"
+                              title="Open printable verification QR"
+                              className="shrink-0 rounded-lg transition hover:ring-2 hover:ring-brand-400/60"
+                            >
+                              <img
+                                src={`${API_BASE}${certificate.qrCodePath}?format=svg`}
+                                alt={`Verification QR for serial ${certificate.serialNumber || certificate.credentialId}`}
+                                width="48"
+                                height="48"
+                                loading="lazy"
+                                className="h-12 w-12 rounded-lg border border-slate-200 bg-white p-0.5"
+                              />
+                            </a>
+                          )}
+                          <div>
+                            <p className="font-mono text-[11px] font-extrabold text-slate-900 dark:text-white">
+                              {certificate.serialNumber || 'Serial pending'}
+                            </p>
+                            <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                              {certificate.credentialId}
+                            </p>
+                            <p className="font-sans text-[10px] font-normal text-slate-400">{certificate.issuedOn}</p>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">{certificate.studentName}</td>
                       <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
@@ -1213,13 +1252,24 @@ function AdminDashboard({ user }) {
                         <Badge tone={certificate.status === 'active' ? 'success' : 'danger'}>{certificate.status}</Badge>
                       </td>
                       <td className="px-4 py-3">
-                        {certificate.status === 'active' ? (
-                          <Button size="sm" variant="ghost" onClick={() => revokeCertificate(certificate)} disabled={busy === certificate.credentialId}>
-                            Revoke
+                        <div className="flex flex-wrap gap-1">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => downloadCertificatePdf(certificate)}
+                            disabled={busy === `cert:${certificate.credentialId}`}
+                          >
+                            {busy === `cert:${certificate.credentialId}` ? <Spinner /> : <Download className="h-3.5 w-3.5" />}
+                            PDF
                           </Button>
-                        ) : (
-                          <span className="text-[10px] text-slate-400">Closed</span>
-                        )}
+                          {certificate.status === 'active' ? (
+                            <Button size="sm" variant="ghost" onClick={() => revokeCertificate(certificate)} disabled={busy === certificate.credentialId}>
+                              Revoke
+                            </Button>
+                          ) : (
+                            <span className="text-[10px] text-slate-400">Closed</span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1550,7 +1600,7 @@ function CertificateModal({ open, onClose, courses, onCreated }) {
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Issue a certificate" description="Creates a publicly verifiable credential ID.">
+    <Modal open={open} onClose={onClose} title="Issue a certificate" description="Creates a serial number, a publicly verifiable credential ID and a QR code.">
       <form onSubmit={submit} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Student name" htmlFor="cert-student">

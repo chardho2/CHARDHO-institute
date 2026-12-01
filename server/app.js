@@ -118,6 +118,7 @@ export function createApp() {
             'POST /api/enrollments',
             'POST /api/contact',
             'GET /api/certificates/:credentialId',
+            'GET /api/certificates/:credentialId/qr',
             'POST /api/certificates/verify',
             'POST /api/documents/session',
           ],

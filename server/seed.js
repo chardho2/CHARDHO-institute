@@ -6,6 +6,7 @@ import config from './config.js';
 import { get, run, transaction } from './db.js';
 import { hashPassword } from './lib/passwords.js';
 import { POLICY_VERSION } from './lib/policies.js';
+import { backfillCertificateSerials, nextCertificateSerial } from './lib/certificates.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const seedData = JSON.parse(readFileSync(resolve(here, 'seed-data.json'), 'utf8'));
@@ -171,9 +172,10 @@ function seedCertificates(studentId, adminId) {
   Object.entries(seedData.certificates).forEach(([credentialId, record], index) => {
     const courseId = get('SELECT id FROM courses WHERE title = ?', record.course)?.id ?? null;
     run(
-      `INSERT INTO certificates (id, user_id, student_name, course_id, course_title, issued_on, grade, status, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+      `INSERT INTO certificates (id, serial_no, user_id, student_name, course_id, course_title, issued_on, grade, status, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
       credentialId,
+      nextCertificateSerial(),
       record.student === 'Karthik Reddy' ? studentId : null,
       record.student,
       courseId,
@@ -327,6 +329,7 @@ function seedTimetable() {
  * Returns a summary of what was created; safe to call on every boot.
  */
 export function seedDatabase({ force = false } = {}) {
+  const backfilledSerials = backfillCertificateSerials();
   const existingUsers = get('SELECT COUNT(*) AS count FROM users').count;
   const existingCourses = get('SELECT COUNT(*) AS count FROM courses').count;
   if (!force && (existingUsers > 0 || existingCourses > 0)) {
@@ -338,9 +341,13 @@ export function seedDatabase({ force = false } = {}) {
     // leads once so the admin queue is not empty on an upgraded install.
     if (config.demoMode && existingCourses > 0 && get('SELECT COUNT(*) AS count FROM guidance_leads').count === 0) {
       seedGuidanceLeads();
-      return { seeded: false, guidanceLeads: 3, timetable };
+      return { seeded: false, guidanceLeads: 3, timetable, backfilledSerials };
     }
-    return timetable ? { seeded: false, timetable } : { seeded: false };
+    return {
+      seeded: false,
+      backfilledSerials,
+      ...(timetable ? { timetable } : {}),
+    };
   }
 
   return transaction(() => {
@@ -404,6 +411,7 @@ export function seedDatabase({ force = false } = {}) {
     return {
       seeded: true,
       timetable: timetableCount,
+      backfilledSerials,
       courses: seedData.courses.length,
       faculty: seedData.faculty.length,
       announcements: seedData.announcements.length,

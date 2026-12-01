@@ -135,6 +135,11 @@ export function serializeCertificate(row) {
   return {
     id: row.id,
     credentialId: row.id,
+    serialNumber: row.serial_no ?? null,
+    verificationPath: row.serial_no
+      ? `/verify?serial=${encodeURIComponent(row.serial_no)}`
+      : `/verify?credential=${encodeURIComponent(row.id)}`,
+    qrCodePath: `/api/certificates/${encodeURIComponent(row.id)}/qr`,
     studentName: row.student_name,
     courseId: row.course_id,
     course: row.course_title,

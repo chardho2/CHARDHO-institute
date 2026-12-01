@@ -370,6 +370,9 @@ function StudentDashboard({ user }) {
                     <p className="mt-1 font-mono text-xs font-extrabold text-slate-900 dark:text-white">
                       {certificate.credentialId}
                     </p>
+                    <p className="mt-0.5 font-mono text-[10px] font-bold text-gold-700 dark:text-gold-300">
+                      Serial {certificate.serialNumber || 'pending'}
+                    </p>
                   </div>
                   <Badge tone={certificate.status === 'active' ? 'success' : 'danger'}>{certificate.status}</Badge>
                 </div>

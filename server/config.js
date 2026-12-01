@@ -98,6 +98,10 @@ export const config = Object.freeze({
   demoMode: bool(process.env.DEMO_MODE, !isProduction),
   demoOtp: process.env.DEMO_OTP || '515201',
 
+  // Canonical public origin used in certificate QR codes. Falls back to the
+  // request host, which is correct for same-origin deployments.
+  publicSiteUrl: (process.env.PUBLIC_SITE_URL || '').replace(/\/$/, ''),
+
   corsOrigins: (process.env.CORS_ORIGIN || '')
     .split(',')
     .map((origin) => origin.trim())

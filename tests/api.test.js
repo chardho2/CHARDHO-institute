@@ -6,6 +6,7 @@ import { createApp } from '../server/app.js';
 import config from '../server/config.js';
 import { seedDatabase, DEMO_ACCOUNTS } from '../server/seed.js';
 import { closeDatabase } from '../server/db.js';
+import { certificateVerificationUrl } from '../server/lib/certificates.js';
 
 let server;
 let baseUrl;
@@ -483,6 +484,19 @@ test('public certificate verification finds seeded credentials', async () => {
   assert.equal(found.status, 200);
   assert.equal(found.body.data.verified, true);
   assert.equal(found.body.data.student, 'Karthik Reddy');
+  assert.match(found.body.data.serialNumber, /^CHARDHO-CERT-\d{4}-\d{6}$/);
+  assert.equal(found.body.data.certificate.serialNumber, found.body.data.serialNumber);
+  assert.equal(
+    found.body.data.certificate.verificationPath,
+    `/verify?serial=${encodeURIComponent(found.body.data.serialNumber)}`,
+  );
+  assert.equal(found.body.data.certificate.qrCodePath, '/api/certificates/CHARDHO-FS-2026-8841/qr');
+
+  const bySerial = await api(`/api/certificates/${encodeURIComponent(found.body.data.serialNumber)}`);
+  assert.equal(bySerial.status, 200);
+  assert.equal(bySerial.body.data.verified, true);
+  assert.equal(bySerial.body.data.certificateId, 'CHARDHO-FS-2026-8841');
+  state.seededSerial = found.body.data.serialNumber;
 
   const missing = await api('/api/certificates/CHARDHO-ZZ-0000-0000');
   assert.equal(missing.status, 200);
@@ -558,6 +572,39 @@ test('logout revokes the token immediately', async () => {
   assert.equal(me.status, 401);
 });
 
+test('certificate QR targets the serial-number registry URL', () => {
+  const req = { protocol: 'https', get: () => 'verify.chardho.test' };
+  assert.equal(
+    certificateVerificationUrl(req, 'CHARDHO-FS-2026-8841', 'CHARDHO-CERT-2026-000005'),
+    'https://verify.chardho.test/verify?serial=CHARDHO-CERT-2026-000005',
+  );
+  assert.equal(
+    certificateVerificationUrl(req, 'CHARDHO-FS-2026-8841'),
+    'https://verify.chardho.test/verify?credential=CHARDHO-FS-2026-8841',
+  );
+});
+
+test('certificate QR codes render as SVG and PNG for every credential', async () => {
+  const svg = await api('/api/certificates/CHARDHO-FS-2026-8841/qr', { raw: true });
+  assert.equal(svg.status, 200);
+  assert.match(svg.headers.get('content-type') || '', /image\/svg\+xml/);
+  assert.match(svg.headers.get('cache-control') || '', /max-age=86400/);
+  const svgText = await svg.text();
+  assert.match(svgText, /<svg[\s>]/);
+  assert.ok(svgText.length > 500, 'QR SVG has actual modules');
+
+  const viaSerial = await api(`/api/certificates/${encodeURIComponent(state.seededSerial)}/qr?format=png`, { raw: true });
+  assert.equal(viaSerial.status, 200);
+  assert.match(viaSerial.headers.get('content-type') || '', /image\/png/);
+  const png = Buffer.from(await viaSerial.arrayBuffer());
+  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+
+  const missing = await api('/api/certificates/CHARDHO-ZZ-0000-0000/qr', { raw: true });
+  assert.equal(missing.status, 404);
+  const badFormat = await api('/api/certificates/CHARDHO-FS-2026-8841/qr?format=webp', { raw: true });
+  assert.equal(badFormat.status, 422);
+});
+
 // ----------------------------------------------------------------- Student
 test('student dashboard exposes enrollments, certificates and notes', async () => {
   const res = await api('/api/student/dashboard', { token: state.studentToken });
@@ -584,6 +631,8 @@ test('students can issue a verifiable certificate for a course they are enrolled
   assert.equal(issued.status, 201);
   assert.equal(issued.body.data.studentName, 'Karthik Reddy', 'name comes from the account');
   assert.match(issued.body.data.credentialId, /^CHARDHO-FS-2026-\d{4}$/);
+  assert.match(issued.body.data.serialNumber, /^CHARDHO-CERT-\d{4}-\d{6}$/);
+  state.studentSerial = issued.body.data.serialNumber;
 
   const verified = await api(`/api/certificates/${issued.body.data.credentialId}`);
   assert.equal(verified.body.data.verified, true);
@@ -1022,9 +1071,14 @@ test('admin-issued certificates are publicly verifiable and can be revoked', asy
   });
   assert.equal(issued.status, 201);
   const id = issued.body.data.credentialId;
+  assert.match(issued.body.data.serialNumber, /^CHARDHO-CERT-\d{4}-\d{6}$/);
+  const serialValue = Number(issued.body.data.serialNumber.split('-').at(-1));
+  const previousValue = Number(state.studentSerial.split('-').at(-1));
+  assert.equal(serialValue, previousValue + 1, 'the register increments by one');
 
   const verified = await api(`/api/certificates/${id}`);
   assert.equal(verified.body.data.verified, true);
+  assert.equal(verified.body.data.serialNumber, issued.body.data.serialNumber);
 
   const revoked = await api(`/api/admin/certificates/${id}/revoke`, {
     method: 'PATCH',

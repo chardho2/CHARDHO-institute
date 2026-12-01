@@ -9,7 +9,7 @@ import {
   ShieldX,
   Sparkles,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, API_BASE } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { downloadCertificate } from '../lib/pdf';
 import { Badge, Button, Input, Spinner } from '../components/ui';
@@ -26,7 +26,7 @@ const samples = [
 export default function VerifyPage() {
   const [params, setParams] = useSearchParams();
   const { push } = useToast();
-  const [code, setCode] = useState(params.get('credential') || '');
+  const [code, setCode] = useState(params.get('credential') || params.get('serial') || '');
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -36,7 +36,7 @@ export default function VerifyPage() {
     async (credentialId) => {
       const clean = String(credentialId || '').trim();
       if (clean.length < 4) {
-        setError('Enter the full credential ID printed on the certificate.');
+        setError('Enter the full credential ID or serial number printed on the certificate.');
         return;
       }
       setLoading(true);
@@ -55,7 +55,7 @@ export default function VerifyPage() {
   );
 
   useEffect(() => {
-    const initial = params.get('credential');
+    const initial = params.get('credential') || params.get('serial');
     if (initial) verify(initial);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -100,8 +100,9 @@ export default function VerifyPage() {
             Verify a Chardho certificate in seconds.
           </h1>
           <p className="mx-auto max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            Every certificate issued by Chardho LLP carries a credential ID. Enter it below to confirm
-            the student, program, issue date and standing.
+            Every certificate carries a serial number and a credential ID. Enter either one below,
+            or scan the QR code printed on the certificate, to confirm the student, program, issue
+            date and standing.
           </p>
         </div>
 
@@ -113,13 +114,13 @@ export default function VerifyPage() {
                 aria-hidden="true"
               />
               <label htmlFor="credential" className="sr-only">
-                Credential ID
+                Credential ID or serial number
               </label>
               <Input
                 id="credential"
                 value={code}
                 onChange={(event) => setCode(event.target.value.toUpperCase())}
-                placeholder="CHARDHO-FS-2026-8841"
+                placeholder="CHARDHO-CERT-2026-000001"
                 autoComplete="off"
                 spellCheck="false"
                 className="border-0 bg-transparent pl-10 font-mono text-sm font-bold uppercase focus:ring-0 dark:bg-transparent"
@@ -195,6 +196,12 @@ export default function VerifyPage() {
                     <dd className="mt-1 text-sm font-extrabold text-slate-900 dark:text-white">{result.course}</dd>
                   </div>
                   <div>
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Serial number</dt>
+                    <dd className="mt-1 font-mono text-xs font-bold text-gold-700 dark:text-gold-300">
+                      {result.serialNumber || result.certificate?.serialNumber || '—'}
+                    </dd>
+                  </div>
+                  <div>
                     <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Credential ID</dt>
                     <dd className="mt-1 font-mono text-xs font-bold text-slate-900 dark:text-white">{result.certificateId}</dd>
                   </div>
@@ -213,6 +220,25 @@ export default function VerifyPage() {
                     </dd>
                   </div>
                 </dl>
+                {result.certificate?.qrCodePath && (
+                  <div className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-center sm:flex-row sm:text-left dark:border-white/10 dark:bg-white/[0.03]">
+                    <img
+                      src={`${API_BASE}${result.certificate.qrCodePath}?format=svg`}
+                      alt={`Verification QR code for ${result.serialNumber || result.certificateId}`}
+                      width="112"
+                      height="112"
+                      className="h-28 w-28 rounded-xl border border-slate-200 bg-white p-1.5"
+                    />
+                    <div className="space-y-1">
+                      <p className="text-xs font-extrabold text-slate-900 dark:text-white">Scan to verify this certificate</p>
+                      <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                        The QR code opens this registry record and is printed on every issued PDF.
+                        Serial <span className="font-mono font-bold">{result.serialNumber || '—'}</span> is
+                        allocated from the campus register.
+                      </p>
+                    </div>
+                  </div>
+                )}
                 <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row dark:border-white/10">
                   <Button variant="secondary" size="sm" onClick={handleDownload} disabled={downloading}>
                     {downloading ? <Spinner /> : <Download className="h-4 w-4" aria-hidden="true" />}
@@ -246,7 +272,8 @@ export default function VerifyPage() {
                   {result.course} · issued {formatDate(result.issuedOn)}.
                 </p>
                 <p>
-                  A revoked credential is no longer endorsed by Chardho LLP. Contact
+                  A revoked credential is no longer endorsed by Chardho LLP. Serial{' '}
+                  <span className="font-mono font-bold">{result.serialNumber || '—'}</span>. Contact
                   admissions@chardho.com if you believe this is an error.
                 </p>
               </div>
@@ -261,8 +288,9 @@ export default function VerifyPage() {
               <div className="space-y-1">
                 <p className="text-sm font-extrabold text-slate-900 dark:text-white">No certificate found</p>
                 <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  {result.message} Check the ID for typos — the format is{' '}
-                  <span className="font-mono font-bold">CHARDHO-XX-YYYY-NNNN</span>.
+                  {result.message} Check the serial or credential ID for typos — certificates use{' '}
+                  <span className="font-mono font-bold">CHARDHO-CERT-YYYY-NNNNNN</span> serials and{' '}
+                  <span className="font-mono font-bold">CHARDHO-XX-YYYY-NNNN</span> credential IDs.
                 </p>
               </div>
             </div>

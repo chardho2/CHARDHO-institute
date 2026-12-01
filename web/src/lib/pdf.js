@@ -1,3 +1,4 @@
+import { API_BASE } from './api';
 import { money } from './format';
 
 const NAVY = [11, 18, 32];
@@ -121,7 +122,35 @@ export async function downloadSyllabus(course, track = 'With Placements') {
   doc.save(`chardho-${course.id}-syllabus.pdf`);
 }
 
-/** Completion certificate (landscape) matching the registered credential ID. */
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function certificateQrDataUrl(credentialId) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(
+      `${API_BASE}/api/certificates/${encodeURIComponent(credentialId)}/qr?format=png`,
+      { signal: controller.signal },
+    );
+    if (!response.ok) return null;
+    return await blobToDataUrl(await response.blob());
+  } catch {
+    // A certificate PDF is still valid without the graphic; the serial and
+    // verification URL remain printed on it.
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Completion certificate (landscape) with serial number and verification QR. */
 export async function downloadCertificate(credential) {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
@@ -196,15 +225,33 @@ export async function downloadCertificate(credential) {
   doc.text('CHARDHO', width / 2, 421, { align: 'center' });
   doc.text('VERIFIED', width / 2, 432, { align: 'center' });
 
+  const serial = credential.serialNumber || credential.credentialId;
   doc.setFont('courier', 'bold');
+  doc.setFontSize(9);
+  doc.text(`Serial No: ${serial}`, 78, 404);
   doc.setFontSize(9.5);
-  doc.text(`Credential ID: ${credential.credentialId}`, 78, 418);
+  doc.text(`Credential ID: ${credential.credentialId}`, 78, 420);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(100, 116, 139);
-  doc.text(`Issued: ${credential.issuedOn}`, 78, 434);
-  doc.text(`Standing: ${credential.grade}`, 78, 448);
-  doc.text('Verify online at the Chardho credential portal', 78, 462);
+  doc.text(`Issued: ${credential.issuedOn}`, 78, 436);
+  doc.text(`Standing: ${credential.grade}`, 78, 450);
+  doc.text('Scan the QR or verify online at the Chardho portal', 78, 464);
+
+  const qrImage = await certificateQrDataUrl(credential.credentialId);
+  if (qrImage) {
+    const qrSize = 66;
+    const qrX = width / 2 - 104;
+    const qrY = 376;
+    doc.addImage(qrImage, 'PNG', qrX, qrY, qrSize, qrSize);
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.8);
+    doc.rect(qrX, qrY, qrSize, qrSize);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('SCAN TO VERIFY', qrX + qrSize / 2, qrY + qrSize + 12, { align: 'center' });
+  }
 
   doc.setFont('times', 'italic');
   doc.setFontSize(13);
@@ -218,5 +265,6 @@ export async function downloadCertificate(credential) {
   doc.setTextColor(100, 116, 139);
   doc.text('CHARDHO LLP · HINDUPUR CAMPUS', width - 172, 448, { align: 'center' });
 
-  doc.save(`${credential.credentialId}-certificate.pdf`);
+  const fileName = String(credential.serialNumber || credential.credentialId).replace(/[^A-Z0-9-]/gi, '');
+  doc.save(`${fileName}-certificate.pdf`);
 }

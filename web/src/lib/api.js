@@ -1,4 +1,5 @@
 const BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
+export const API_BASE = BASE;
 export const TOKEN_KEY = 'chardho.token';
 
 export class ApiError extends Error {

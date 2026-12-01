@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import QRCode from 'qrcode';
 import { all, get, run } from '../db.js';
 import { ApiError } from '../lib/errors.js';
 import { validate } from '../middleware/validate.js';
@@ -8,6 +9,7 @@ import { reference } from '../lib/ids.js';
 import { issueDocumentToken } from '../lib/tokens.js';
 import { REQUIRED_DOCUMENT_TYPES } from '../lib/documents.js';
 import { POLICY_UPDATED_AT, POLICY_VERSION, POLICIES } from '../lib/policies.js';
+import { certificateVerificationUrl } from '../lib/certificates.js';
 import {
   serializeAnnouncement,
   serializeCertificate,
@@ -42,6 +44,10 @@ const verifyParamsSchema = z.object({
 
 const verifyBodySchema = z.object({
   credentialId: z.string().trim().min(4).max(64),
+});
+
+const qrQuerySchema = z.object({
+  format: z.enum(['svg', 'png']).default('svg'),
 });
 
 const enrollmentSchema = z.object({
@@ -270,15 +276,23 @@ router.post(
 );
 
 // ------------------------------------------------------------ Credentials
-function verifyCredential(req, res) {
-  let raw = req.params.credentialId ?? req.body?.credentialId ?? '';
+function normalizeCredential(value) {
+  let raw = value ?? '';
   try {
     raw = decodeURIComponent(String(raw));
   } catch {
     /* Express already decoded it; unusual input just stays as-is */
   }
-  const credentialId = String(raw).trim().toUpperCase();
-  const row = get('SELECT * FROM certificates WHERE id = ?', credentialId);
+  return String(raw).trim().toUpperCase();
+}
+
+function verifyCredential(req, res) {
+  const credentialId = normalizeCredential(req.params.credentialId ?? req.body?.credentialId);
+  const row = get(
+    'SELECT * FROM certificates WHERE id = ? OR serial_no = ?',
+    credentialId,
+    credentialId,
+  );
 
   if (!row) {
     return res.status(200).json({
@@ -294,7 +308,8 @@ function verifyCredential(req, res) {
   return res.status(200).json({
     data: {
       verified: row.status === 'active',
-      certificateId: credentialId,
+      certificateId: row.id,
+      serialNumber: row.serial_no ?? null,
       status: row.status,
       student: row.student_name,
       course: row.course_title,
@@ -320,6 +335,48 @@ router.post(
     // Reuse the GET flow by hydrating what it reads.
     req.params = { credentialId: req.body.credentialId };
     verifyCredential(req, res);
+  },
+);
+
+/**
+ * QR code for a credential: an image encoding the absolute public verify URL.
+ * `?format=svg` is the default (sharp at any print size); `?format=png` is used
+ * by the client-side certificate PDF generator.
+ */
+router.get(
+  '/certificates/:credentialId/qr',
+  // QR images are loaded in bulk by the admin register, so the lookup limiter
+  // would throttle the table. The global API limiter still applies.
+  validate({ params: verifyParamsSchema, query: qrQuerySchema }),
+  async (req, res, next) => {
+    try {
+      const token = normalizeCredential(req.params.credentialId);
+      const row = get(
+        'SELECT id, serial_no FROM certificates WHERE id = ? OR serial_no = ?',
+        token,
+        token,
+      );
+      if (!row) throw ApiError.notFound('Certificate not found');
+
+      const target = certificateVerificationUrl(req, row.id, row.serial_no);
+      const options = {
+        errorCorrectionLevel: 'M',
+        margin: 1,
+        width: 512,
+        color: { dark: '#0f172a', light: '#ffffff' },
+      };
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+
+      if (req.query.format === 'png') {
+        const buffer = await QRCode.toBuffer(target, { ...options, type: 'png' });
+        res.type('image/png').send(buffer);
+        return;
+      }
+      const svg = await QRCode.toString(target, { ...options, type: 'svg' });
+      res.type('image/svg+xml').send(svg);
+    } catch (error) {
+      next(error);
+    }
   },
 );
 

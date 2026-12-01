@@ -227,6 +227,36 @@ test('weekly class timings are published publicly and inside every portal', () =
   assert.match(week, /formatTime/);
 });
 
+test('certificate PDFs carry serial numbers and printable verification QR codes', () => {
+  const pdf = read('web/src/lib/pdf.js');
+  const apiClient = read('web/src/lib/api.js');
+  const serials = read('server/lib/certificates.js');
+  const publicRoutes = read('server/routes/public.js');
+
+  assert.match(pdf, /Serial No:/);
+  assert.match(pdf, /certificateQrDataUrl/);
+  assert.match(pdf, /\/qr\?format=png/);
+  assert.match(pdf, /SCAN TO VERIFY/);
+  assert.match(pdf, /addImage\(qrImage/);
+  assert.match(apiClient, /export const API_BASE/);
+
+  assert.match(serials, /CHARDHO-CERT/);
+  assert.match(serials, /nextCertificateSerial/);
+  assert.match(serials, /backfillCertificateSerials/);
+  assert.match(serials, /verify\?\$\{param\}=/);
+  assert.match(publicRoutes, /QRCode\.toBuffer/);
+  assert.match(publicRoutes, /QRCode\.toString/);
+  assert.match(publicRoutes, /serial_no = \?/);
+
+  assert.match(pages.Verify, /Serial number/);
+  assert.match(pages.Verify, /qrCodePath/);
+  assert.match(pages.Verify, /Credential ID or serial number/);
+  assert.match(pages.Admin, /downloadCertificatePdf/);
+  assert.match(pages.Admin, /serialNumber/);
+  assert.match(pages.Admin, /qrCodePath/);
+  assert.match(pages.Student, /serialNumber/);
+});
+
 test('accessibility and touch ergonomics are built in', () => {
   const layout = read('web/src/components/Layout.jsx');
   const ui = read('web/src/components/ui.jsx');

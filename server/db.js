@@ -42,6 +42,11 @@ ensureColumn('guidance_leads', 'policy_version', 'TEXT');
 ensureColumn('enrollments', 'qualification_level', 'TEXT');
 ensureColumn('enrollments', 'qualification_institution', 'TEXT');
 ensureColumn('enrollments', 'qualification_year', 'INTEGER');
+ensureColumn('certificates', 'serial_no', 'TEXT');
+
+// Serial numbers are added for older databases in seed.js after the schema is
+// applied. The unique index allows pre-existing NULLs until that backfill runs.
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_certificates_serial ON certificates(serial_no);');
 
 const statements = new Map();
 function prepare(sql) {

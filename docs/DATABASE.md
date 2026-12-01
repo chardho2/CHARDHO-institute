@@ -111,6 +111,7 @@ erDiagram
   }
   certificates {
     TEXT id PK "CHARDHO-XX-YYYY-NNNN"
+    TEXT serial_no UK "CHARDHO-CERT-YYYY-NNNNNN"
     TEXT user_id FK "nullable"
     TEXT course_id FK
     TEXT status "active | revoked"
@@ -197,7 +198,7 @@ programs.
 | `announcements` | Home-page notices | Archived instead of deleted |
 | `enrollments` | Seat reservations | Fee snapshot (`amount_inr`) and `course_title` at booking time; `user_id` linked when known; `terms_accepted_at` + `policy_version` record the accepted policy |
 | `enquiries` | Contact-form requests | Triaged `new → contacted → closed`; `consent_at` + `policy_version` record the privacy consent |
-| `certificates` | Credential register | Primary key **is** the public credential ID; `revoked` status makes verification fail |
+| `certificates` | Credential register | Primary key **is** the public credential ID; `serial_no` is the sequential yearly register number; `revoked` status makes verification fail |
 | `faculty_notes` | Study material | Visible to students enrolled in `course_id` (or all, when null) |
 | `guidance_leads` | Fit-check completions | Stores the five quiz answers, the recommended course and a match score; triaged `new → contacted → closed` by the admin; `consent_at` + `policy_version` gate the callback request |
 | `class_sessions` | Weekly class timetable | One row per programme + batch + weekday + start time; `day_of_week` is ISO (Monday = 1); times are 24-hour `HH:MM`; drafts are hidden by `is_published = 0` |
@@ -241,7 +242,7 @@ portal flags those as “consent not recorded”. `server/db.js` calls
 Beyond the primary keys and uniques: `courses(category, is_published)`,
 `enrollments(course_id)`, `enrollments(created_at DESC)`,
 `enrollments(user_id)`, `enquiries(created_at DESC)`,
-`certificates(user_id)`, `sessions(user_id)`, `otp_codes(user_id, purpose)`,
+`certificates(user_id)`, `certificates(serial_no)` (unique), `sessions(user_id)`, `otp_codes(user_id, purpose)`,
 `faculty_notes(faculty_user_id, created_at DESC)`, `guidance_leads(status, created_at)`,
 `class_sessions(course_id, batch, day_of_week, start_time)` (unique),
 `class_sessions(course_id, is_published, day_of_week, start_time)`,
@@ -254,6 +255,9 @@ Beyond the primary keys and uniques: `courses(category, is_published)`,
 - Display dates (`issued_on`) are stored as the human string shown on the certificate.
 - Public reference IDs are readable: `CHARDHO-ENR-XXXXXXXX`, `CHARDHO-ENQ-XXXXXXXX`,
   `CHARDHO-GUI-XXXXXXXX` for guidance leads, `CHARDHO-<PREFIX>-<4 digits>` for credentials.
+- Certificate serials use `CHARDHO-CERT-<year>-<6 digits>` and restart at `000001`
+  each calendar year. The API allocates them before insert; `server/lib/certificates.js`
+  backfills legacy rows on boot and the unique index prevents duplicates.
 - "Delete" means archive/unpublish wherever history matters.
 
 ---

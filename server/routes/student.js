@@ -4,6 +4,7 @@ import { all, get, run } from '../db.js';
 import { ApiError } from '../lib/errors.js';
 import { validate } from '../middleware/validate.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
+import { nextCertificateSerial } from '../lib/certificates.js';
 import {
   serializeCertificate,
   serializeClassSession,
@@ -133,10 +134,12 @@ router.post('/certificates', validate({ body: certificateRequestSchema }), (req,
     day: 'numeric',
   });
   const timestamp = new Date().toISOString();
+  const serial = nextCertificateSerial();
   run(
-    `INSERT INTO certificates (id, user_id, student_name, course_id, course_title, issued_on, grade, status, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'A+ (Distinction)', 'active', ?, ?)`,
+    `INSERT INTO certificates (id, serial_no, user_id, student_name, course_id, course_title, issued_on, grade, status, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'A+ (Distinction)', 'active', ?, ?)`,
     credentialId,
+    serial,
     req.user.id,
     req.user.name,
     course.id,
@@ -149,7 +152,7 @@ router.post('/certificates', validate({ body: certificateRequestSchema }), (req,
   const row = get('SELECT * FROM certificates WHERE id = ?', credentialId);
   res.status(201).json({
     data: serializeCertificate(row),
-    message: `Credential ${credentialId} issued. It is verifiable on the public verification page.`,
+    message: `Credential ${credentialId} (serial ${serial}) issued. It is verifiable on the public verification page.`,
   });
 });
 
