@@ -81,7 +81,10 @@ async function request(path, { method = 'GET', body, auth = true, timeout = 1500
 
   if (!response.ok) {
     const info = payload?.error || {};
-    if (response.status === 401 && auth) {
+    // A slow 401 from an old session must not wipe a token that was issued
+    // after that request started (for example, a user signing in again while
+    // stale admin requests are still in flight).
+    if (response.status === 401 && auth && token && getToken() === token) {
       clearToken();
       if (typeof window !== 'undefined') window.dispatchEvent(new Event('chardho:session-expired'));
     }
