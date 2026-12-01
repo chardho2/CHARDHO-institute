@@ -3,20 +3,28 @@ import { ApiError } from './api';
 const BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
 export const DOCUMENT_TOKEN_KEY = 'chardho.docToken';
 
+// Same in-memory fallback as the main API token: a preview that blocks
+// sessionStorage can still upload and review documents during this visit.
+let memoryDocumentToken = null;
+
 export function getDocumentToken() {
+  if (memoryDocumentToken) return memoryDocumentToken;
   try {
-    return sessionStorage.getItem(DOCUMENT_TOKEN_KEY);
+    const stored = sessionStorage.getItem(DOCUMENT_TOKEN_KEY);
+    if (stored) memoryDocumentToken = stored;
+    return stored;
   } catch {
     return null;
   }
 }
 
 export function storeDocumentToken(token) {
+  memoryDocumentToken = token || null;
   try {
-    if (token) sessionStorage.setItem(DOCUMENT_TOKEN_KEY, token);
+    if (memoryDocumentToken) sessionStorage.setItem(DOCUMENT_TOKEN_KEY, memoryDocumentToken);
     else sessionStorage.removeItem(DOCUMENT_TOKEN_KEY);
   } catch {
-    /* private mode — the page still works for this visit */
+    /* storage blocked — the in-memory token still covers this page */
   }
 }
 

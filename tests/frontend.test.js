@@ -125,6 +125,10 @@ test('the API client stores Bearer tokens and handles failures', () => {
   assert.match(api, /AbortController/, 'requests time out instead of hanging');
   assert.match(api, /network_error/);
   assert.match(api, /class ApiError/);
+  assert.match(api, /let memoryToken/, 'tokens survive when sessionStorage is blocked');
+  assert.match(api, /export function setToken/);
+  assert.match(read('web/src/context/AuthProvider.jsx'), /saveToken/, 'login uses the shared token store');
+  assert.match(read('web/src/lib/documents.js'), /memoryDocumentToken/);
 });
 
 test('pages talk to the real backend endpoints', () => {

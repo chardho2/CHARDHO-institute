@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, clearToken, getToken, TOKEN_KEY } from '../lib/api';
+import { api, clearToken, getToken, setToken as saveToken } from '../lib/api';
 
 const AuthContext = createContext(null);
 
@@ -10,12 +10,7 @@ export function AuthProvider({ children }) {
 
   const setToken = useCallback((value) => {
     setTokenState(value);
-    try {
-      if (value) sessionStorage.setItem(TOKEN_KEY, value);
-      else sessionStorage.removeItem(TOKEN_KEY);
-    } catch {
-      /* private mode */
-    }
+    saveToken(value);
   }, []);
 
   const clearSession = useCallback(() => {

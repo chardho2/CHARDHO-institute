@@ -12,20 +12,35 @@ export class ApiError extends Error {
   }
 }
 
+// Session storage is the normal place for the tab's Bearer token, but some
+// embedded previews and strict privacy modes block storage entirely. Keep a
+// module-level copy so a successful sign-in still works for this page even
+// when setItem throws.
+let memoryToken = null;
+
 export function getToken() {
+  if (memoryToken) return memoryToken;
   try {
-    return sessionStorage.getItem(TOKEN_KEY);
+    const stored = sessionStorage.getItem(TOKEN_KEY);
+    if (stored) memoryToken = stored;
+    return stored;
   } catch {
     return null;
   }
 }
 
-export function clearToken() {
+export function setToken(value) {
+  memoryToken = value || null;
   try {
-    sessionStorage.removeItem(TOKEN_KEY);
+    if (memoryToken) sessionStorage.setItem(TOKEN_KEY, memoryToken);
+    else sessionStorage.removeItem(TOKEN_KEY);
   } catch {
-    /* private mode */
+    /* storage blocked — the in-memory token still covers this page */
   }
+}
+
+export function clearToken() {
+  setToken(null);
 }
 
 async function request(path, { method = 'GET', body, auth = true, timeout = 15000 } = {}) {
