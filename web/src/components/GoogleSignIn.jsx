@@ -8,7 +8,7 @@ const SCRIPT_ID = 'google-gsi-client';
  * the same build works on localhost, previews and production. Only ID tokens
  * are sent to the server; no Google access tokens or client secret are used.
  */
-export default function GoogleSignIn({ onCredential }) {
+export default function GoogleSignIn({ onCredential, intent = 'signin', showDivider = true }) {
   const [config, setConfig] = useState(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(null);
@@ -64,7 +64,7 @@ export default function GoogleSignIn({ onCredential }) {
           type: 'standard',
           theme: 'outline',
           size: 'large',
-          text: 'signin_with',
+          text: intent === 'signup' ? 'signup_with' : 'signin_with',
           shape: 'pill',
           logo_alignment: 'left',
           width,
@@ -76,42 +76,48 @@ export default function GoogleSignIn({ onCredential }) {
       }
     };
 
-    const existing = document.getElementById(SCRIPT_ID);
+    let script = document.getElementById(SCRIPT_ID);
+    const onError = () => {
+      script?.remove();
+      if (!cancelled) setLoadIssue('Google is unavailable here. Try again later or contact the campus office.');
+    };
     if (window.google?.accounts?.id) {
       init();
-    } else if (existing) {
-      existing.addEventListener('load', init);
-      if (window.google?.accounts?.id) init();
     } else {
-      const script = document.createElement('script');
-      script.id = SCRIPT_ID;
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      script.addEventListener('load', init);
-      script.addEventListener('error', () => {
-        if (!cancelled) {
-          setLoadIssue('Google sign-in is unavailable here. Continue with password or OTP.');
-        }
-      });
-      document.head.appendChild(script);
+      if (!script) {
+        script = document.createElement('script');
+        script.id = SCRIPT_ID;
+        script.src = 'https://accounts.google.com/gsi/client';
+        script.async = true;
+        script.defer = true;
+        // Remove failed scripts even if the component unmounts while loading.
+        script.addEventListener('error', () => script.remove(), { once: true });
+        script.addEventListener('load', init);
+        script.addEventListener('error', onError);
+        document.head.appendChild(script);
+      } else {
+        script.addEventListener('load', init);
+        script.addEventListener('error', onError);
+      }
     }
 
     return () => {
       cancelled = true;
-      existing?.removeEventListener('load', init);
+      script?.removeEventListener('load', init);
+      script?.removeEventListener('error', onError);
     };
-  }, [config, onCredential]);
+  }, [config, onCredential, intent]);
 
-  if (!config?.enabled || !config.clientId) return null;
+  if (!config) return <p role="status" className="mt-3 text-center text-xs text-slate-500">Loading Google sign-in…</p>;
+  if (!config.enabled || !config.clientId) return <p role="status" className="mt-3 rounded-xl bg-slate-100 p-3 text-center text-xs text-slate-600">Google sign-in is not configured yet. Contact the campus office or use another sign-in method.</p>;
 
   return (
     <div className="mt-4 space-y-2.5">
-      <div className="flex items-center gap-3" aria-hidden="true">
+      {showDivider && <div className="flex items-center gap-3" aria-hidden="true">
         <span className="h-px flex-1 bg-slate-200" />
         <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">or</span>
         <span className="h-px flex-1 bg-slate-200" />
-      </div>
+      </div>}
       {!loadIssue && (
         <div
           ref={buttonRef}
@@ -121,8 +127,7 @@ export default function GoogleSignIn({ onCredential }) {
         />
       )}
       <p className="text-center text-[10px] leading-relaxed text-slate-500">
-        Use the Google account that matches your campus email. Administrators still sign in with a
-        password and campus PIN.
+        {intent === 'signup' ? 'Choose your Google account to request access. A campus administrator must approve your request.' : 'Use the Google account that matches your campus email. Administrators still sign in with a password and campus PIN.'}
       </p>
       {loadIssue && (
         <p role="status" className="rounded-xl bg-slate-100 px-3 py-2 text-center text-[10px] font-semibold text-slate-600">

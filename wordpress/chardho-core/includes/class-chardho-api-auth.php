@@ -156,16 +156,14 @@ class Chardho_Api_Auth {
         return $keys;
     }
 
-    public static function google_login(WP_REST_Request $request) {
-        Chardho_Auth::throttle('google', 20);
+    /** Verify the Google ID token server-side for both sign-in and sign-up. */
+    public static function verify_google_credential(string $credential): array {
         $client = (string) get_option('chardho_google_client_id', '');
         if ($client === '') {
             throw new Chardho_Error(403, 'google_not_configured', 'Google sign-in is not configured on this campus site. Sign in with the password issued by the campus office.');
         }
-        $body = Chardho_Rest::body($request);
-        $credential = isset($body['credential']) ? trim((string) $body['credential']) : '';
-        $parts = explode('.', $credential);
-        if (count($parts) !== 3) {
+        $parts = explode('.', trim($credential));
+        if (strlen($credential) > 10000 || count($parts) !== 3) {
             throw new Chardho_Error(401, 'invalid_google_token', 'Google did not return a valid sign-in token.');
         }
 
@@ -180,8 +178,10 @@ class Chardho_Api_Auth {
         if (!in_array($issuer, ['https://accounts.google.com', 'accounts.google.com'], true)
             || $audience !== $client
             || (int) ($payload['exp'] ?? 0) <= time()
-            || empty($payload['email_verified'])
-            || empty($payload['email'])) {
+            || ($payload['email_verified'] ?? false) !== true
+            || empty($payload['sub'])
+            || !is_string($payload['email'] ?? null)
+            || !is_email($payload['email'])) {
             throw new Chardho_Error(401, 'invalid_google_token', 'That Google token is not valid for this campus site.');
         }
 
@@ -204,6 +204,14 @@ class Chardho_Api_Auth {
             throw new Chardho_Error(401, 'invalid_google_token', 'Google did not return a valid sign-in token.');
         }
 
+        return $payload;
+    }
+
+    public static function google_login(WP_REST_Request $request) {
+        Chardho_Auth::throttle('google', 20);
+        $body = Chardho_Rest::body($request);
+        $credential = isset($body['credential']) && is_string($body['credential']) ? $body['credential'] : '';
+        $payload = self::verify_google_credential($credential);
         $user = get_user_by('email', strtolower((string) $payload['email']));
         if (!$user || !Chardho_Auth::is_active($user->ID)) {
             throw new Chardho_Error(403, 'account_not_provisioned', 'No active Chardho account uses that Google email. Ask the campus office to add it.');

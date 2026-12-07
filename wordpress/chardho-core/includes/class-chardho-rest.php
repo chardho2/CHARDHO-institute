@@ -12,6 +12,7 @@ class Chardho_Rest {
         $routes = [
             // Auth
             ['POST', '/api/auth/access-request', ['Chardho_Access_Requests', 'submit']],
+            ['POST', '/api/auth/google/access-request', ['Chardho_Access_Requests', 'submit_google']],
             ['POST', '/api/auth/login', ['Chardho_Api_Auth', 'login']],
             ['POST', '/api/auth/otp/request', ['Chardho_Api_Auth', 'otp_request']],
             ['POST', '/api/auth/otp/verify', ['Chardho_Api_Auth', 'otp_verify']],

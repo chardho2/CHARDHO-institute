@@ -73,6 +73,7 @@ export default function LoginPage() {
   const [error, setError] = useState(null);
   const [requestOpen, setRequestOpen] = useState(false);
   const [requestSent, setRequestSent] = useState(false);
+  const [googleRequestSent, setGoogleRequestSent] = useState(false);
   const [requestForm, setRequestForm] = useState({ name: '', email: '', role: 'student', phone: '', rollNo: '', department: '' });
   const isWordPress = typeof window !== 'undefined' && !!window.CHARDHO_WP;
 
@@ -189,6 +190,20 @@ export default function LoginPage() {
     }
   };
 
+  const handleGoogleRequest = useCallback(async (credential) => {
+    setError(null);
+    setBusy(true);
+    try {
+      await api.post('/api/auth/google/access-request', { credential, role: requestForm.role });
+      setGoogleRequestSent(true);
+      setRequestSent(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }, [requestForm.role]);
+
   const handleGoogle = useCallback(
     async (credential) => {
       setError(null);
@@ -303,7 +318,7 @@ export default function LoginPage() {
                   Sign in to open the website
                 </h2>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                  Choose your campus role, then use the credentials issued to you.
+                  {isWordPress ? 'Choose your role and continue with Google, or use your campus credentials.' : 'Choose your campus role, then use the credentials issued to you.'}
                 </p>
               </div>
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-600">
@@ -316,20 +331,26 @@ export default function LoginPage() {
                 <h3 className="font-display text-base font-bold">Request a campus account</h3>
                 <p className="text-xs text-slate-500">Your request does not grant access. The campus office must verify and approve it first. Use an email you can access.</p>
                 {requestSent ? (
-                  <p role="status" className="rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">Request submitted. After approval, check your email for a password setup link. Contact the campus office if you need help.</p>
+                  <p role="status" className="rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">{googleRequestSent ? 'Request submitted. After the campus office approves it, return here and sign in with the same Google account.' : 'Request submitted. After approval, check your email for a password setup link. Contact the campus office if you need help.'}</p>
                 ) : (
-                  <div className="space-y-3" onKeyDown={submitOnEnter(submitRequest)}>
+                  <div className="space-y-3">
+                    <Field label="Request role" htmlFor="request-role"><select id="request-role" className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" value={requestForm.role} onChange={(e) => setRequestForm({ ...requestForm, role: e.target.value })}><option value="student">Student</option><option value="faculty">Faculty</option></select></Field>
+                    <GoogleSignIn onCredential={handleGoogleRequest} intent="signup" showDivider={false} />
+                    {busy && <p role="status" className="text-center text-xs text-slate-500">Submitting request…</p>}
+                    {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}
+                    <details className="rounded-xl border border-slate-200 p-3">
+                    <summary className="cursor-pointer text-xs font-bold text-brand-700">Request access without Google</summary>
+                    <div className="mt-3 space-y-3" onKeyDown={submitOnEnter(submitRequest)}>
                     <Field label="Full name" htmlFor="request-name"><Input id="request-name" value={requestForm.name} onChange={(e) => setRequestForm({ ...requestForm, name: e.target.value })} autoComplete="name" maxLength={120} /></Field>
                     <Field label="Email address" htmlFor="request-email" hint="Use your Google email if you plan to sign in with Google."><Input id="request-email" type="email" value={requestForm.email} onChange={(e) => setRequestForm({ ...requestForm, email: e.target.value })} autoComplete="email" maxLength={160} /></Field>
-                    <Field label="Request role" htmlFor="request-role"><select id="request-role" className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" value={requestForm.role} onChange={(e) => setRequestForm({ ...requestForm, role: e.target.value })}><option value="student">Student</option><option value="faculty">Faculty</option></select></Field>
                     <Field label="Mobile number (optional)" htmlFor="request-phone"><Input id="request-phone" type="tel" value={requestForm.phone} onChange={(e) => setRequestForm({ ...requestForm, phone: e.target.value })} maxLength={25} /></Field>
                     {requestForm.role === 'student' && <Field label="Roll number (optional)" htmlFor="request-roll"><Input id="request-roll" value={requestForm.rollNo} onChange={(e) => setRequestForm({ ...requestForm, rollNo: e.target.value })} maxLength={40} /></Field>}
                     <Field label="Programme or department (optional)" htmlFor="request-department"><Input id="request-department" value={requestForm.department} onChange={(e) => setRequestForm({ ...requestForm, department: e.target.value })} maxLength={120} /></Field>
-                    {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}
                     <Button type="button" className="w-full" onClick={submitRequest} disabled={busy}>{busy ? 'Submitting…' : 'Submit access request'}</Button>
+                    </div></details>
                   </div>
                 )}
-                <button type="button" onClick={() => { setRequestOpen(false); setRequestSent(false); setError(null); }} className="w-full text-center text-xs font-bold text-brand-700">Back to sign in</button>
+                <button type="button" onClick={() => { setRequestOpen(false); setRequestSent(false); setGoogleRequestSent(false); setError(null); }} className="w-full text-center text-xs font-bold text-brand-700">Back to sign in</button>
               </div>
             ) : <>
             <div className="mt-5 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1" role="tablist" aria-label="Choose your role">
@@ -357,6 +378,7 @@ export default function LoginPage() {
             </div>
 
             <p className="mt-2 text-center text-[10px] text-slate-500">{activeRole.blurb}</p>
+            {isWordPress && role !== 'admin' && <GoogleSignIn onCredential={handleGoogle} showDivider={false} />}
 
             <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1" role="tablist" aria-label="Sign-in method">
                 <button
@@ -545,7 +567,7 @@ export default function LoginPage() {
               </div>
             )}
 
-            {role !== 'admin' && <GoogleSignIn onCredential={handleGoogle} />}
+            {!isWordPress && role !== 'admin' && <GoogleSignIn onCredential={handleGoogle} />}
 
             {isWordPress && <Button type="button" variant="secondary" className="mt-4 w-full" onClick={() => { setError(null); setRequestOpen(true); }}>Create account / Request access</Button>}
 

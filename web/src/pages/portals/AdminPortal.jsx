@@ -1419,7 +1419,7 @@ function AdminDashboard({ user }) {
             {accessRequests.error && <p role="alert" className="text-xs text-rose-600">{accessRequests.error.message}</p>}
             {!accessRequests.loading && !accessRequests.error && !(accessRequests.data || []).length && <p className="text-xs text-slate-500">No pending requests.</p>}
             {(accessRequests.data || []).map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-white/10">
-              <div className="text-xs"><p className="font-bold">{row.name} · {row.role}</p><p>{row.email}{row.phone ? ` · ${row.phone}` : ''}</p><p className="text-slate-500">{row.rollNo || 'No roll number'}{row.department ? ` · ${row.department}` : ''}</p></div>
+              <div className="text-xs"><p className="font-bold">{row.name} · {row.role}</p><p>{row.email}{row.phone ? ` · ${row.phone}` : ''}</p><p className="text-slate-500">{row.googleVerified ? 'Google-verified email' : 'Email not Google-verified'}</p><p className="text-slate-500">{row.rollNo || 'No roll number'}{row.department ? ` · ${row.department}` : ''}</p></div>
               <div className="flex gap-2"><Button size="sm" variant="success" disabled={requestBusy === row.id} onClick={() => reviewAccessRequest(row, 'approve')}>Approve</Button><Button size="sm" variant="ghost" disabled={requestBusy === row.id} onClick={() => reviewAccessRequest(row, 'reject')}>Reject</Button></div>
             </div>)}
           </div>}

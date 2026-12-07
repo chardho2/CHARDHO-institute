@@ -10,7 +10,7 @@ class Chardho_Access_Requests {
         ]);
     }
 
-    public static function submit(WP_REST_Request $request) {
+    private static function rate_limit(): void {
         // Use the direct peer address, not client-supplied forwarding headers.
         // Hosts behind a shared proxy may share this budget across visitors.
         $peer = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
@@ -20,7 +20,9 @@ class Chardho_Access_Requests {
             throw new Chardho_Error(429, 'rate_limited', 'Too many requests. Please try again later.');
         }
         set_transient($key, $count + 1, HOUR_IN_SECONDS);
-        $body = Chardho_Rest::body($request);
+    }
+
+    private static function submit_data(array $body, bool $google_verified = false) {
         $name = sanitize_text_field(Chardho_Rest::str($body, 'name', 2, 120));
         if (mb_strlen($name) < 2) {
             throw Chardho_Error::unprocessable('Enter your full name');
@@ -47,9 +49,33 @@ class Chardho_Access_Requests {
         update_post_meta($id, '_chardho_request', [
             'name' => $name, 'email' => $email, 'role' => $role,
             'phone' => $phone ?: '', 'rollNo' => $role === 'student' ? $roll : '',
-            'department' => $department,
+            'department' => $department, 'googleVerified' => $google_verified,
         ]);
         return Chardho_Rest::ok(['submitted' => true], 'Request submitted. The campus office must approve it before you can sign in.', 201);
+    }
+
+    public static function submit(WP_REST_Request $request) {
+        self::rate_limit();
+        return self::submit_data(Chardho_Rest::body($request));
+    }
+
+    public static function submit_google(WP_REST_Request $request) {
+        self::rate_limit();
+        $body = Chardho_Rest::body($request);
+        $role = Chardho_Rest::enum($body, 'role', ['student', 'faculty']);
+        $credential = isset($body['credential']) && is_string($body['credential']) ? $body['credential'] : '';
+        $identity = Chardho_Api_Auth::verify_google_credential($credential);
+        $name = isset($identity['name']) && is_string($identity['name']) ? sanitize_text_field($identity['name']) : '';
+        if (mb_strlen($name) < 2) {
+            $name = 'Google user';
+        }
+        // Identity is derived exclusively from the verified token, not fields
+        // supplied by the browser. Approval is still required for access.
+        return self::submit_data([
+            'name' => mb_substr($name, 0, 120),
+            'email' => $identity['email'],
+            'role' => $role,
+        ], true);
     }
 
     public static function list_pending(WP_REST_Request $request) {

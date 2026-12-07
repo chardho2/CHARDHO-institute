@@ -1,7 +1,6 @@
 # Google sign-in for the Chardho WordPress site
 
-The site already contains the complete Google flow. It stays hidden until you
-paste an OAuth **client ID** into WordPress. There is no code to write and no
+The WordPress site supports Google sign-in and Google access requests. The Google buttons require an OAuth **client ID** saved in WordPress. There is no code to write and no
 client secret to store.
 
 * **Who can use it:** active **students** and **faculty** whose WordPress email
@@ -9,8 +8,8 @@ client secret to store.
 * **Who cannot:** administrators. The `chardho_admin` account always needs its
   password **and** the campus PIN, so Google can never bypass the PIN.
 * **What Google proves:** only the email address. The site then looks that email
-  up in the campus accounts. It never creates an account automatically, so a
-  stranger with a Google account cannot walk into a portal.
+  up in the campus accounts. New users can request access with a verified Google
+  identity; an administrator must approve the request before an account exists.
 
 ---
 
@@ -93,15 +92,20 @@ client secret to store.
    active student/faculty Chardho account.
 3. You land in that portal. The browser console should show no errors.
 
-To test with your own Gmail:
+To request a new account with Google:
 
-1. Open **Portal → Admin → Accounts** (signed in as the campus administrator).
-2. Create a student or faculty account with your Gmail address, or edit an
-   existing demo account's email to your Gmail address.
-3. Sign out, then use **Continue with Google** on the matching role tab.
+1. On the login screen choose **Create account / Request access**, then select
+   Student or Faculty and click **Sign up with Google**.
+2. The site verifies Google's ID token server-side. No user or session is created
+   yet; the request is queued under **Admin portal → Accounts → Pending access
+   requests**. The email comes from the verified token, not a typed address.
+3. The administrator independently verifies the applicant and requested role,
+   disables Demo mode, and approves the request. The applicant can then sign in
+   with the same Google account. Google sign-in does not require mail delivery;
+   WordPress also attempts to email a password-setup link as a fallback.
 
-Google sign-in and password sign-in are alternative doors to the same account;
-the role tab must match the account's role.
+Existing users can sign in with Google when their active campus account uses the
+same email. Administrators must use a password and campus PIN.
 
 ---
 
