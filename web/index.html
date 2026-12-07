@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Chardho Aspire Institute | Hindupur Career &amp; Tech Academy</title>
+    <meta
+      name="description"
+      content="Career-focused Full-Stack, AI, Data Analytics, Cyber Security, Cloud and Design programs in Hindupur — placement drives, verified digital certificates and transparent fees."
+    />
+    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#060a13" media="(prefers-color-scheme: dark)" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Chardho" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Chardho Aspire Institute | Hindupur" />
+    <meta
+      property="og:description"
+      content="Industry-aligned tech programs, transparent fees and verifiable certificates from Chardho Aspire Institute, Hindupur."
+    />
+    <meta property="og:image" content="/logo.png" />
+
+    <script>
+      // Apply the saved theme before first paint to avoid a flash.
+      try {
+        var stored = localStorage.getItem('chardho.theme');
+        var dark = stored ? stored === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      } catch (error) {
+        /* default to light */
+      }
+    </script>
+  </head>
+  <body class="h-full">
+    <div id="root" class="min-h-full"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
