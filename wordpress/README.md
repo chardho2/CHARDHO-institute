@@ -186,7 +186,7 @@ a credential ID/serial).
 * **Administrator campus PIN** — 4–8 digits, required for admin password login
 * **Demo mode** — shows OTPs on screen and accepts the published demo OTP
 * **Demo OTP** — the six-digit code accepted in demo mode
-* **Google client ID** — optional; leave empty to hide Google sign-in
+* **Google sign-in** — optional OAuth client ID; leave empty to hide the Google button. The screen shows the exact origin to register and how many accounts are eligible. See [GOOGLE-SIGN-IN.md](GOOGLE-SIGN-IN.md)
 
 Changing the PIN takes effect on the next administrator login.
 
@@ -206,10 +206,13 @@ bypassed through `wp-admin`.
 * Once a gateway is connected, set **Demo mode** off. The generated OTP is still
   stored hashed with a 10-minute expiry and 5-attempt limit; the gateway should
   send it to the registered phone/email.
-* Google sign-in is optional. Add a Google OAuth Web client ID in the settings
-  and register the site origin in the Google console. ID tokens are verified
-  server-side against Google's published keys. Administrator accounts are never
-  allowed through Google; they always need the password + PIN.
+* Google sign-in is optional. Add a Google OAuth **Web application** client ID
+  in the settings and register the exact site origin in the Google console. ID
+  tokens are verified server-side against Google's published keys. Administrator
+  accounts are never allowed through Google; they always need the password + PIN.
+  Students and faculty must sign in with a Google account whose email matches
+  their campus account — nothing is auto-created. Full walkthrough:
+  [GOOGLE-SIGN-IN.md](GOOGLE-SIGN-IN.md).
 
 ---
 
@@ -289,7 +292,10 @@ Do not edit `chardho-aspire/dist/` by hand; it is generated.
 | Admin PIN rejected | The PIN is in Settings → Chardho Campus; default is `5152` |
 | Forgot the campus admin password | WordPress admin → Users → `admin@chardho.com` → Set New Password. The PIN is still required |
 | Table creation failed on activation | MySQL user needs `CREATE`, `ALTER`, `INDEX` privileges; check `wp-content/debug.log` |
-| Google button hidden | Add a client ID in Settings → Chardho Campus |
+| Google button hidden | Save a valid `…apps.googleusercontent.com` client ID in Settings → Chardho Campus |
+| Google popup says `origin_mismatch` | Add the exact site origin shown in Chardho settings under **Authorized JavaScript origins**, then wait a few minutes |
+| “No active Chardho account uses that Google email” | The Google email must match an active student/faculty account; admins must use password + PIN. See [GOOGLE-SIGN-IN.md](GOOGLE-SIGN-IN.md) |
+| Google “Access blocked” | The OAuth app is in Testing; add the user as a test user or publish the app |
 | QR PNG missing | Enable PHP GD; SVG QR codes work without it |
 
 For a fatal error, set `WP_DEBUG` and `WP_DEBUG_LOG` in `wp-config.php`, reproduce,
