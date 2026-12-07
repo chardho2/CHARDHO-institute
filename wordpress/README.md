@@ -59,6 +59,22 @@ WordPress installer and keep the WordPress administrator username/password safe.
 That WordPress administrator is the *host* account; it is separate from the
 campus administrator portal account.
 
+### WordPress administration and campus administration
+
+The **WordPress admin** link in the campus admin workspace opens the standard
+WordPress dashboard. Sign in there with your existing WordPress administrator
+account to manage settings, themes, plugins and users. A campus administrator
+login and PIN do not grant WordPress administrator permissions.
+
+If the site owner needs an administrator account, an existing WordPress
+administrator can create or update that owner's account under **Users → Add
+New** or **Users → All Users**, and assign the **Administrator** role. Verify
+the account belongs to the owner before assigning it; this role has extensive
+control of the site. If no administrator is available, use your hosting
+provider's documented account-recovery process. On WordPress Multisite,
+plugin and theme installation may require a network Super Admin. No roles are
+automatically elevated by this theme or by the campus portal.
+
 ### Step 3 — Upload and activate the plugin
 
 1. WordPress admin → **Plugins → Add New → Upload Plugin**.

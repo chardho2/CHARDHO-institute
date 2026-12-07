@@ -73,7 +73,8 @@ export default function HomePage() {
       />
 
       {/* Hero */}
-      <section className="container-page relative grid gap-12 pb-16 pt-12 lg:grid-cols-12 lg:items-center lg:pb-24 lg:pt-16">
+      <section className="container-page relative pb-12 pt-7 sm:pb-16 sm:pt-10">
+        <div className="grid gap-10 rounded-[28px] border border-slate-200/80 bg-white p-6 shadow-[var(--shadow-card)] sm:p-10 lg:grid-cols-12 lg:items-center lg:p-12 dark:border-white/10 dark:bg-ink-900">
         <div className="animate-fade-up space-y-6 lg:col-span-7">
           <span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-white/80 px-3.5 py-1.5 text-[11px] font-extrabold text-brand-700 shadow-sm backdrop-blur dark:border-brand-500/30 dark:bg-white/5 dark:text-accent-300">
             <span className="relative flex h-2 w-2">
@@ -114,9 +115,9 @@ export default function HomePage() {
 
           <div className="flex flex-wrap items-center gap-x-8 gap-y-4 pt-4">
             {[
-              ['95.2%', 'Placement record'],
-              ['480+', 'Hindupur alumni'],
-              ['14+', 'Hiring partners'],
+              [courses.loading ? '—' : String(list.length), 'Programs to explore'],
+              ['2', 'Fee tracks'],
+              ['1', 'Campus community'],
             ].map(([value, label]) => (
               <div key={label}>
                 <p className="font-display text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
@@ -134,14 +135,14 @@ export default function HomePage() {
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-white/10">
               <div>
                 <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-brand-600 dark:text-accent-400">
-                  2026 admissions
+                  Explore your options
                 </p>
                 <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
                   Popular career tracks
                 </h2>
               </div>
               <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-400">
-                Seats open
+                Programs
               </span>
             </div>
 
@@ -214,6 +215,7 @@ export default function HomePage() {
               </div>
             </div>
           </div>
+        </div>
         </div>
       </section>
 

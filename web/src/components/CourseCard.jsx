@@ -8,7 +8,7 @@ export default function CourseCard({ course }) {
     <article className="card card-hover group flex flex-col overflow-hidden">
       <Link
         to={`/courses/${course.id}`}
-        className="relative block h-44 overflow-hidden bg-slate-900"
+        className="relative block h-48 overflow-hidden bg-slate-900"
         aria-label={`View ${course.title}`}
       >
         <img
@@ -33,7 +33,7 @@ export default function CourseCard({ course }) {
         </span>
       </Link>
 
-      <div className="flex flex-1 flex-col gap-3 p-5">
+      <div className="flex flex-1 flex-col gap-4 p-5 sm:p-6">
         <div className="space-y-2">
           <h3 className="font-display text-base font-bold leading-snug text-slate-900 dark:text-white">
             <Link to={`/courses/${course.id}`} className="transition group-hover:text-brand-700 dark:group-hover:text-accent-300">
@@ -49,7 +49,7 @@ export default function CourseCard({ course }) {
           <Link
             to={`/courses/${course.id}`}
             state={{ track: 'With Placements' }}
-            className="flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 transition hover:border-emerald-500/50 hover:bg-emerald-500/10"
+            className="flex items-center justify-between min-h-11 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 transition hover:border-emerald-500/50 hover:bg-emerald-500/10"
           >
             <span className="text-[10px] font-extrabold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
               With placements
@@ -61,7 +61,7 @@ export default function CourseCard({ course }) {
           <Link
             to={`/courses/${course.id}`}
             state={{ track: 'Without Placements' }}
-            className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 transition hover:border-brand-300 hover:bg-slate-50 dark:border-white/10 dark:hover:border-brand-500/40 dark:hover:bg-white/5"
+            className="flex items-center justify-between min-h-11 rounded-xl border border-slate-200 px-3 py-2 transition hover:border-brand-300 hover:bg-slate-50 dark:border-white/10 dark:hover:border-brand-500/40 dark:hover:bg-white/5"
           >
             <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-600 dark:text-slate-300">
               Without placements

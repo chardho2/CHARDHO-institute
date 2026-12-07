@@ -56,6 +56,7 @@ add_action('wp_head', function () {
         'restUrl' => untrailingslashit(rest_url('chardho/v1')),
         'homeUrl' => untrailingslashit(home_url('/')),
         'siteUrl' => untrailingslashit(site_url('/')),
+        'adminUrl' => admin_url('/'),
         'nonce' => wp_create_nonce('wp_rest'),
         'isLoggedIn' => is_user_logged_in(),
         'version' => CHARDHO_THEME_VERSION,

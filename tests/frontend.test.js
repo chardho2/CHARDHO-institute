@@ -610,3 +610,17 @@ test('WordPress login offers Google, password fallback and approval-based access
   assert.match(login, /approval/i);
   assert.match(google, /onAvailability/);
 });
+
+test('portal navigation has keyboard tabs and separates WordPress from campus administration', () => {
+  const shell = read('web/src/components/PortalShell.jsx');
+  const theme = read('wordpress/chardho-aspire/functions.php');
+  const guide = read('wordpress/README.md');
+  assert.match(shell, /role="tablist"/);
+  assert.match(shell, /aria-selected=\{active === tab\.id\}/);
+  assert.match(shell, /aria-labelledby=/);
+  assert.match(shell, /ArrowRight/);
+  assert.match(shell, /user\?\.role === 'admin'/);
+  assert.match(shell, /Requires a separate WordPress administrator login/);
+  assert.match(theme, /'adminUrl'\s*=>\s*admin_url\('\/'\)/);
+  assert.match(guide, /do not grant WordPress administrator permissions/);
+});

@@ -179,17 +179,17 @@ export function EmptyState({ icon: Icon, title, description, action, className }
 
 export function Stat({ label, value, hint, icon: Icon }) {
   return (
-    <div className="card p-5">
+    <div className="card relative overflow-hidden p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             {label}
           </p>
-          <p className="mt-2 font-display text-2xl font-bold text-slate-900 dark:text-white">{value}</p>
+          <p className="mt-2 font-display text-[1.65rem] font-bold tracking-tight text-slate-900 dark:text-white">{value}</p>
           {hint && <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{hint}</p>}
         </div>
         {Icon && (
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-500/10 text-brand-600 dark:text-accent-400">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-100 dark:bg-white/10 dark:text-accent-400 dark:ring-white/10">
             <Icon className="h-4 w-4" />
           </span>
         )}

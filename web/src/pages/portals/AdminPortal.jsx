@@ -467,7 +467,7 @@ function AdminDashboard({ user }) {
       user={user}
       eyebrow="Admin command"
       title="Campus control room"
-      description={`${user.email} · full administrative access`}
+      description={`${user.email} · campus management access`}
       tabs={tabs}
       active={tab}
       onTab={setTab}

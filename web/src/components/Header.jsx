@@ -23,11 +23,11 @@ import { Button } from './ui';
 
 const navLinks = [
   { to: '/', label: 'Home' },
-  { to: '/courses', label: 'Courses & Fees' },
+  { to: '/courses', label: 'Courses' },
   { to: '/guidance', label: 'Guidance' },
   { to: '/faculty', label: 'Faculty' },
   { to: '/timetable', label: 'Timetable' },
-  { to: '/verify', label: 'Verify Certificate' },
+  { to: '/verify', label: 'Verify' },
   { to: '/contact', label: 'Contact' },
 ];
 
@@ -63,6 +63,7 @@ export default function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const portalsRef = useRef(null);
   const location = useLocation();
+  const availablePortals = user?.role ? portals.filter((portal) => portal.to === `/portal/${user.role}`) : portals;
 
   useEffect(() => {
     setPortalsOpen(false);
@@ -104,7 +105,7 @@ export default function Header() {
 
   const navClass = ({ isActive }) =>
     cx(
-      'rounded-xl px-3 py-2 text-xs font-bold transition-colors',
+      'whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition-colors',
       isActive
         ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-accent-300'
         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white',
@@ -112,7 +113,7 @@ export default function Header() {
 
   return (
     <header className="safe-top sticky top-0 z-50">
-      <div className="border-b border-slate-200/80 bg-white/95 dark:border-white/10 dark:bg-ink-950/95">
+      <div className="hidden border-b border-slate-200/80 bg-white/95 sm:block dark:border-white/10 dark:bg-ink-950/95">
         <div className="container-page flex flex-wrap items-center justify-between gap-x-5 gap-y-1 py-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="inline-flex items-center gap-1.5">
@@ -133,14 +134,14 @@ export default function Header() {
           </div>
           <span className="inline-flex items-center gap-1.5 font-bold text-brand-700 dark:text-accent-300">
             <Sparkles className="h-3 w-3" aria-hidden="true" />
-            Admissions open for the 2026 batches
+            Your campus, connected
           </span>
         </div>
       </div>
 
       <div className="glass border-b border-slate-200/80 dark:border-white/10">
         <div className="container-page flex items-center justify-between gap-4 py-3">
-          <Link to="/" className="group flex items-center gap-3" aria-label="Chardho Aspire Institute home">
+          <Link to="/" className="group flex shrink-0 items-center gap-3" aria-label="Chardho Aspire Institute home">
             <img
               src="/icon-192.png"
               alt=""
@@ -158,7 +159,7 @@ export default function Header() {
             </span>
           </Link>
 
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">
+          <nav className="hidden min-w-0 items-center gap-0.5 xl:flex" aria-label="Primary">
             {navLinks.map((link) => (
               <NavLink key={link.to} to={link.to} end={link.to === '/'} className={navClass}>
                 {link.label}
@@ -167,7 +168,7 @@ export default function Header() {
           </nav>
 
           <div className="flex items-center gap-2">
-            <div className="relative hidden lg:block" ref={portalsRef}>
+            <div className="relative hidden xl:block" ref={portalsRef}>
               <button
                 type="button"
                 onClick={() => setPortalsOpen((open) => !open)}
@@ -181,7 +182,7 @@ export default function Header() {
                 )}
               >
                 <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
-                Portals
+                My portal
                 <ChevronDown
                   className={cx('h-3.5 w-3.5 transition', portalsOpen && 'rotate-180')}
                   aria-hidden="true"
@@ -192,7 +193,7 @@ export default function Header() {
                   role="menu"
                   className="animate-fade-up absolute right-0 mt-2 w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl dark:border-white/10 dark:bg-ink-900"
                 >
-                  {portals.map((portal) => {
+                  {availablePortals.map((portal) => {
                     const Icon = portal.icon;
                     return (
                       <Link
@@ -243,9 +244,9 @@ export default function Header() {
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            <Button to="/courses" size="sm" className="hidden xl:inline-flex">
-              Explore courses
-            </Button>
+            <div className="hidden 2xl:block">
+              <Button to="/courses" size="sm" className="whitespace-nowrap">Explore courses</Button>
+            </div>
 
             <button
               type="button"
@@ -253,7 +254,7 @@ export default function Header() {
               aria-expanded={mobileOpen}
               aria-controls="mobile-navigation"
               aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-800 lg:hidden dark:border-white/10 dark:bg-white/5 dark:text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-800 xl:hidden dark:border-white/10 dark:bg-white/5 dark:text-white"
             >
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -264,7 +265,7 @@ export default function Header() {
       {mobileOpen && (
         <div
           id="mobile-navigation"
-          className="animate-fade-in max-h-[calc(100dvh-6.5rem)] overflow-y-auto border-b border-slate-200 bg-white px-4 pb-5 shadow-xl lg:hidden dark:border-white/10 dark:bg-ink-950"
+          className="animate-fade-in max-h-[calc(100dvh-6.5rem)] overflow-y-auto border-b border-slate-200 bg-white px-4 pb-5 shadow-xl xl:hidden dark:border-white/10 dark:bg-ink-950"
         >
           <nav className="container-page grid gap-1 pt-3" aria-label="Mobile">
             {navLinks.map((link) => (
@@ -287,10 +288,10 @@ export default function Header() {
           </nav>
           <div className="container-page mt-3 border-t border-slate-200 pt-3 dark:border-white/10">
             <p className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              Portals
+              My portal
             </p>
             <div className="grid gap-1">
-              {portals.map((portal) => {
+              {availablePortals.map((portal) => {
                 const Icon = portal.icon;
                 return (
                   <Link
