@@ -281,6 +281,7 @@ Do not edit `chardho-aspire/dist/` by hand; it is generated.
 | --- | --- |
 | Sign-in page appears but every request fails | Activate **Chardho Core**; permalinks must be “Post name”; confirm `/wp-json/` returns JSON, not a 404 or login page |
 | `rest_no_route` | Permalinks not saved after activation. Re-save Settings → Permalinks |
+| “The uploaded file exceeds the upload_max_filesize directive” | You are probably uploading an outer bundle. Unzip it and upload only `releases/chardho-core-1.0.0.zip` (98 KB) and `releases/chardho-aspire-1.0.0.zip` (1.8 MB) separately. If the 1.8 MB theme still fails, raise `upload_max_filesize`/`post_max_size` to 64M in cPanel → MultiPHP INI Editor, or install by File Manager/FTP (section 2) |
 | Theme looks unstyled | `chardho-aspire/dist/` was not uploaded or is incomplete; re-upload the theme ZIP |
 | Images 404 | WordPress must be at the domain root; the theme serves `/logo.png` and `/wp-content/themes/chardho-aspire/assets/img/*` |
 | Document upload fails | Check `upload_max_filesize`/`post_max_size` are at least 8M, `wp-content/uploads` is writable, and the `.htaccess` in `chardho-documents` is allowed |
