@@ -25,6 +25,17 @@ function chardho_aspire_asset(string $pattern): ?string {
 function chardho_aspire_enqueue(): void {
     $script = chardho_aspire_asset('index-*.js');
     $style = chardho_aspire_asset('index-*.css');
+    // An installer may copy over an existing theme, leaving older hashed files.
+    // The current build's HTML identifies the exact entry points to enqueue.
+    $manifest = @file_get_contents(get_template_directory() . '/dist/index.html');
+    if ($manifest) {
+        if (preg_match('~assets/(index-[A-Za-z0-9_-]+\.js)~', $manifest, $match) && is_file(get_template_directory() . '/dist/assets/' . $match[1])) {
+            $script = $match[1];
+        }
+        if (preg_match('~assets/(index-[A-Za-z0-9_-]+\.css)~', $manifest, $match) && is_file(get_template_directory() . '/dist/assets/' . $match[1])) {
+            $style = $match[1];
+        }
+    }
     $dist = get_template_directory_uri() . '/dist/assets/';
 
     if ($style) {

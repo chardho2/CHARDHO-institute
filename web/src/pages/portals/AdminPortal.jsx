@@ -144,6 +144,8 @@ function AdminDashboard({ user }) {
   const [timetableCourse, setTimetableCourse] = useState('all');
   const [busy, setBusy] = useState(null);
   const [accountBusy, setAccountBusy] = useState(null);
+  const [requestBusy, setRequestBusy] = useState(null);
+  const isWordPress = typeof window !== 'undefined' && !!window.CHARDHO_WP;
 
   const summary = useApi('/api/admin/summary', { refreshKey });
   const enrollments = useApi('/api/admin/enrollments?limit=100', { refreshKey });
@@ -155,6 +157,7 @@ function AdminDashboard({ user }) {
   const timetable = useApi('/api/admin/timetable?limit=100', { refreshKey });
   const database = useApi('/api/admin/database', { refreshKey });
   const accounts = useApi('/api/admin/users?limit=100', { refreshKey });
+  const accessRequests = useApi('/api/admin/access-requests?limit=100', { refreshKey, enabled: isWordPress });
 
   const refreshAll = () => setRefreshKey((value) => value + 1);
 
@@ -207,6 +210,22 @@ function AdminDashboard({ user }) {
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(needle)));
   }, [accountRows, debouncedAccountSearch]);
+
+  const reviewAccessRequest = async (row, action) => {
+    if (!window.confirm(action === 'approve'
+      ? `Approve ${row.name} as ${row.role}? Verify their identity and email first.`
+      : `Reject and remove the request from ${row.name}?`)) return;
+    setRequestBusy(row.id);
+    try {
+      const result = await api.post(`/api/admin/access-requests/${row.id}`, { action });
+      push(result.message || 'Request reviewed.', result.data?.emailSent === false ? 'error' : 'success');
+      refreshAll();
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setRequestBusy(null);
+    }
+  };
 
   const toggleAccount = async (row) => {
     setAccountBusy(row.id);
@@ -1393,6 +1412,18 @@ function AdminDashboard({ user }) {
 
       {tab === 'accounts' && (
         <section className="space-y-4">
+          {isWordPress && <div className="card space-y-3 p-5">
+            <div><h3 className="font-display text-sm font-bold">Pending access requests</h3>
+              <p className="text-xs text-slate-500">Verify the applicant's identity, email and requested role before approval. Disable Demo mode in WordPress settings first. Approval creates an account and emails a password setup link. The submitted phone is for contact only. Rejection removes the request.</p></div>
+            {accessRequests.loading && <Spinner />}
+            {accessRequests.error && <p role="alert" className="text-xs text-rose-600">{accessRequests.error.message}</p>}
+            {!accessRequests.loading && !accessRequests.error && !(accessRequests.data || []).length && <p className="text-xs text-slate-500">No pending requests.</p>}
+            {(accessRequests.data || []).map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-white/10">
+              <div className="text-xs"><p className="font-bold">{row.name} · {row.role}</p><p>{row.email}{row.phone ? ` · ${row.phone}` : ''}</p><p className="text-slate-500">{row.rollNo || 'No roll number'}{row.department ? ` · ${row.department}` : ''}</p></div>
+              <div className="flex gap-2"><Button size="sm" variant="success" disabled={requestBusy === row.id} onClick={() => reviewAccessRequest(row, 'approve')}>Approve</Button><Button size="sm" variant="ghost" disabled={requestBusy === row.id} onClick={() => reviewAccessRequest(row, 'reject')}>Reject</Button></div>
+            </div>)}
+          </div>}
+
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
@@ -1510,7 +1541,7 @@ function AdminDashboard({ user }) {
           </div>
 
           <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            Passwords are stored only as bcrypt hashes. Share the initial password with the account
+            Passwords are securely hashed. Share the initial password with the account
             holder through a secure channel; disabling an account also revokes its sessions.
           </p>
         </section>

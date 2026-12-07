@@ -97,7 +97,7 @@ All demo accounts use published passwords. Before the site is public:
 
 1. Sign in to the portal as the campus administrator.
 2. **Accounts** → deactivate or replace each demo account.
-3. Create your real student/faculty accounts there. There is no public sign-up.
+3. Create real accounts there, or review submitted access requests under **Accounts → Pending access requests**. Disable Demo mode and verify each applicant before approval.
 4. **Settings → Chardho Campus** → change the **Administrator campus PIN**.
 5. Change the WordPress host administrator password too, and turn off demo mode
    once you have a real OTP delivery method (section 7).
@@ -153,7 +153,7 @@ Additional demo values:
 | Terms / fees / privacy | `/terms`, `/fee-policy`, `/privacy` |
 
 The whole site is behind the campus sign-in, matching the published campus
-application. There is no anonymous browsing and no public registration form.
+application. There is no anonymous browsing. Visitors may request an account; administrator approval is required.
 
 ---
 
@@ -222,7 +222,7 @@ bypassed through `wp-admin`.
 * Portal sessions use a random 256-bit bearer token stored **hashed** in
   `wp_chardho_sessions`; logout revokes it. Portal routes reject a bare
   `wp-admin` cookie, so the campus PIN cannot be skipped.
-* There is no public registration: `users_can_register` is forced to `0`.
+* WordPress self-registration is disabled (`users_can_register` is forced to `0`); campus access requests require administrator approval.
 * XML-RPC is disabled and the WordPress author/user REST endpoints are removed.
 * Login and public form writes are rate-limited per IP with transients.
 * Admission documents are stored under
@@ -313,3 +313,9 @@ without exposing details to visitors.
 * SMS/email OTP delivery needs a provider (see section 7).
 * The demo content is illustrative; replace names, phone numbers and fees
   through the administrator portal before launch.
+
+## Access requests and approval
+
+Visitors can select **Create account / Request access** on the WordPress login page. Requests do not create users or permit sign-in; no password is collected. Campus administrators sign in with their PIN and review requests under **Accounts → Pending access requests**. Disable **Demo mode** in WordPress **Settings → Chardho Campus** first; its published demo OTP is unsafe for real accounts. Verify the applicant's identity, email and role independently before approving. The unverified phone is for contact only and is not enabled for sign-in. Approval creates a student or faculty account and sends a WordPress password-reset email; rejection deletes the request. If no student roll number was provided, the account is assigned `REQ-<request ID>`.
+
+Configure and test WordPress email delivery (for example via an SMTP plugin) before relying on setup emails. If delivery fails, fix email and have the account holder use WordPress's lost-password page. The email address must match their Google account to use Google sign-in; Google must also be configured separately. Requests are rate-limited, but public forms can attract spam.

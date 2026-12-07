@@ -18,6 +18,7 @@ import { Button, Field, Input, Spinner } from '../components/ui';
 import GoogleSignIn from '../components/GoogleSignIn';
 import LoginBackdrop from '../components/LoginBackdrop';
 import { cx } from '../lib/format';
+import { api } from '../lib/api';
 
 const roles = [
   {
@@ -70,6 +71,10 @@ export default function LoginPage() {
   const [demoCode, setDemoCode] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestSent, setRequestSent] = useState(false);
+  const [requestForm, setRequestForm] = useState({ name: '', email: '', role: 'student', phone: '', rollNo: '', department: '' });
+  const isWordPress = typeof window !== 'undefined' && !!window.CHARDHO_WP;
 
   const activeRole = roles.find((entry) => entry.id === role) || roles[0];
 
@@ -168,6 +173,22 @@ export default function LoginPage() {
     }
   };
 
+  const submitRequest = async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await api.post('/api/auth/access-request', requestForm);
+      setRequestSent(true);
+      setRequestForm({ name: '', email: '', role: 'student', phone: '', rollNo: '', department: '' });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleGoogle = useCallback(
     async (credential) => {
       setError(null);
@@ -216,8 +237,7 @@ export default function LoginPage() {
           </h1>
           <p className="mt-5 max-w-lg text-sm leading-relaxed text-slate-300">
             Program details, batch timings, admissions documents and certificate verification are
-            available only after sign-in. Use the account issued by the campus office — there is no
-            public sign-up.
+            available only after sign-in. {isWordPress ? 'Request access for campus approval.' : 'Use the account issued by the campus office — there is no public sign-up.'}
           </p>
 
           <ul className="mt-8 grid max-w-lg gap-3 text-xs font-semibold text-slate-200">
@@ -291,6 +311,27 @@ export default function LoginPage() {
               </span>
             </div>
 
+            {requestOpen ? (
+              <div className="mt-5 space-y-3">
+                <h3 className="font-display text-base font-bold">Request a campus account</h3>
+                <p className="text-xs text-slate-500">Your request does not grant access. The campus office must verify and approve it first. Use an email you can access.</p>
+                {requestSent ? (
+                  <p role="status" className="rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">Request submitted. After approval, check your email for a password setup link. Contact the campus office if you need help.</p>
+                ) : (
+                  <div className="space-y-3" onKeyDown={submitOnEnter(submitRequest)}>
+                    <Field label="Full name" htmlFor="request-name"><Input id="request-name" value={requestForm.name} onChange={(e) => setRequestForm({ ...requestForm, name: e.target.value })} autoComplete="name" maxLength={120} /></Field>
+                    <Field label="Email address" htmlFor="request-email" hint="Use your Google email if you plan to sign in with Google."><Input id="request-email" type="email" value={requestForm.email} onChange={(e) => setRequestForm({ ...requestForm, email: e.target.value })} autoComplete="email" maxLength={160} /></Field>
+                    <Field label="Request role" htmlFor="request-role"><select id="request-role" className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" value={requestForm.role} onChange={(e) => setRequestForm({ ...requestForm, role: e.target.value })}><option value="student">Student</option><option value="faculty">Faculty</option></select></Field>
+                    <Field label="Mobile number (optional)" htmlFor="request-phone"><Input id="request-phone" type="tel" value={requestForm.phone} onChange={(e) => setRequestForm({ ...requestForm, phone: e.target.value })} maxLength={25} /></Field>
+                    {requestForm.role === 'student' && <Field label="Roll number (optional)" htmlFor="request-roll"><Input id="request-roll" value={requestForm.rollNo} onChange={(e) => setRequestForm({ ...requestForm, rollNo: e.target.value })} maxLength={40} /></Field>}
+                    <Field label="Programme or department (optional)" htmlFor="request-department"><Input id="request-department" value={requestForm.department} onChange={(e) => setRequestForm({ ...requestForm, department: e.target.value })} maxLength={120} /></Field>
+                    {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}
+                    <Button type="button" className="w-full" onClick={submitRequest} disabled={busy}>{busy ? 'Submitting…' : 'Submit access request'}</Button>
+                  </div>
+                )}
+                <button type="button" onClick={() => { setRequestOpen(false); setRequestSent(false); setError(null); }} className="w-full text-center text-xs font-bold text-brand-700">Back to sign in</button>
+              </div>
+            ) : <>
             <div className="mt-5 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1" role="tablist" aria-label="Choose your role">
               {roles.map((entry) => {
                 const Icon = entry.icon;
@@ -506,12 +547,14 @@ export default function LoginPage() {
 
             {role !== 'admin' && <GoogleSignIn onCredential={handleGoogle} />}
 
+            {isWordPress && <Button type="button" variant="secondary" className="mt-4 w-full" onClick={() => { setError(null); setRequestOpen(true); }}>Create account / Request access</Button>}
+
             <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                 Access is issued by the campus office
               </p>
               <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                There is no public sign-up. Forgot your password or need an account? Call{' '}
+                {isWordPress ? 'Requests need administrator approval. Forgot your password or need help? Call' : 'There is no public sign-up. Forgot your password or need an account? Call'}{' '}
                 <a href="tel:+919492620142" className="inline-flex items-center gap-0.5 font-bold text-brand-700">
                   <Phone className="h-3 w-3" aria-hidden="true" /> +91 94926 20142
                 </a>{' '}
@@ -522,6 +565,7 @@ export default function LoginPage() {
                 .
               </p>
             </div>
+            </>}
           </div>
 
           <p className="mt-4 text-center text-[10px] font-semibold text-slate-500">

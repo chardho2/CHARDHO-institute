@@ -11,6 +11,7 @@ class Chardho_Rest {
     public static function register(): void {
         $routes = [
             // Auth
+            ['POST', '/api/auth/access-request', ['Chardho_Access_Requests', 'submit']],
             ['POST', '/api/auth/login', ['Chardho_Api_Auth', 'login']],
             ['POST', '/api/auth/otp/request', ['Chardho_Api_Auth', 'otp_request']],
             ['POST', '/api/auth/otp/verify', ['Chardho_Api_Auth', 'otp_verify']],
@@ -58,6 +59,8 @@ class Chardho_Rest {
             ['GET', '/api/faculty/students', ['Chardho_Api_Faculty', 'students'], 'faculty'],
 
             // Admin
+            ['GET', '/api/admin/access-requests', ['Chardho_Access_Requests', 'list_pending'], 'admin'],
+            ['POST', '/api/admin/access-requests/(?P<id>\d+)', ['Chardho_Access_Requests', 'review'], 'admin'],
             ['GET', '/api/admin/summary', ['Chardho_Api_Admin', 'summary'], 'admin'],
             ['GET', '/api/admin/database', ['Chardho_Api_Admin', 'database'], 'admin'],
             ['GET', '/api/admin/guidance', ['Chardho_Api_Admin', 'guidance'], 'admin'],

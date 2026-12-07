@@ -31,6 +31,7 @@ require_once CHARDHO_CORE_DIR . 'includes/class-chardho-api-public.php';
 require_once CHARDHO_CORE_DIR . 'includes/class-chardho-api-student.php';
 require_once CHARDHO_CORE_DIR . 'includes/class-chardho-api-faculty.php';
 require_once CHARDHO_CORE_DIR . 'includes/class-chardho-api-admin.php';
+require_once CHARDHO_CORE_DIR . 'includes/class-chardho-access-requests.php';
 require_once CHARDHO_CORE_DIR . 'includes/class-chardho-api-documents.php';
 require_once CHARDHO_CORE_DIR . 'includes/class-chardho-rest.php';
 require_once CHARDHO_CORE_DIR . 'includes/class-chardho-settings.php';
@@ -55,6 +56,7 @@ add_action('plugins_loaded', function () {
     Chardho_Auth::register_roles();
     Chardho_DB::maybe_upgrade();
 });
+add_action('init', ['Chardho_Access_Requests', 'register_type']);
 add_action('init', function () {
     if (get_option('chardho_flush_rewrites')) {
         flush_rewrite_rules(false);
@@ -80,7 +82,7 @@ add_filter('rest_post_dispatch', ['Chardho_Rest', 'normalize_error'], 10, 3);
 /** Never let XML-RPC become a second, unlogged front door to the portals. */
 add_filter('xmlrpc_enabled', '__return_false');
 
-/** Accounts are issued by the campus office; there is no public sign-up. */
+/** WordPress self-registration stays off; access requests require campus approval. */
 add_filter('option_users_can_register', '__return_zero');
 add_action('admin_init', function () {
     if ((int) get_option('users_can_register') !== 0) {
