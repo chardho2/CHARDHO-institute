@@ -112,12 +112,14 @@ export default function GoogleSignIn({ onCredential }) {
         <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">or</span>
         <span className="h-px flex-1 bg-slate-200" />
       </div>
-      <div
-        ref={buttonRef}
-        className={`flex min-h-11 w-full items-center justify-center overflow-hidden rounded-full ${
-          ready || loadIssue || error ? '' : 'skeleton'
-        }`}
-      />
+      {!loadIssue && (
+        <div
+          ref={buttonRef}
+          className={`flex min-h-11 w-full items-center justify-center overflow-hidden rounded-full ${
+            ready ? '' : 'skeleton'
+          }`}
+        />
+      )}
       <p className="text-center text-[10px] leading-relaxed text-slate-500">
         Use the Google account that matches your campus email. Administrators still sign in with a
         password and campus PIN.
