@@ -124,8 +124,8 @@ Additional demo values:
 
 * Campus administrator PIN: **5152**
 * Demo OTP (any account): **515201**
-* Demo OTP is also shown on screen while demo mode is on; a fresh 6-digit code is
-  generated each time you press “Send OTP”.
+* The OTP API exists for demo/integration use, but the WordPress login screen
+  uses Google or passwords; no SMS/email gateway is bundled.
 * Sessions last **12 hours** and can be revoked from the Accounts tab.
 * The WordPress host administrator account is whatever you set during the
   WordPress install. It is **not** the same as `admin@chardho.com`. Use it only
@@ -199,10 +199,10 @@ bypassed through `wp-admin`.
 
 ## 7. OTP, Google and email/SMS
 
-* Password sign-in works out of the box for all roles.
-* OTP sign-in works in demo mode: the code is displayed and `515201` is always
-  accepted. There is **no SMS/email gateway bundled** — connecting a provider
-  (MSG91, Twilio, Amazon SES, etc.) is a hosting/project decision.
+* Password sign-in works out of the box for all roles. Students and faculty can choose **Sign in with password**; the form appears automatically if Google is unavailable. Administrators sign in with password and PIN.
+* OTP endpoints exist for integrations and accept the published demo code in
+  demo mode. The WordPress login screen does not offer OTP because no SMS/email
+  gateway is bundled. Never rely on demo OTP for real accounts.
 * Once a gateway is connected, set **Demo mode** off. The generated OTP is still
   stored hashed with a 10-minute expiry and 5-attempt limit; the gateway should
   send it to the registered phone/email.
@@ -316,6 +316,6 @@ without exposing details to visitors.
 
 ## Access requests and approval
 
-Visitors can select **Create account / Request access** and **Sign up with Google** on the WordPress login page, or submit the manual request form. Google signup requires a configured OAuth client ID; its email and name come from a server-verified Google token. Requests do not create users or permit sign-in; no password is collected. Campus administrators sign in with their PIN and review requests under **Accounts → Pending access requests**. Disable **Demo mode** in WordPress **Settings → Chardho Campus** first; its published demo OTP is unsafe for real accounts. Verify the applicant's identity, email and role independently before approving. The unverified phone is for contact only and is not enabled for sign-in. Approval creates a student or faculty account and attempts to send a WordPress password-reset email; approved Google applicants may sign in with Google even if email delivery fails; rejection deletes the request. If no student roll number was provided, the account is assigned `REQ-<request ID>`.
+Visitors can select **Request access** and **Sign up with Google** on the WordPress login page, or request with email instead. When Google is unavailable the email form appears automatically. Google signup requires a configured OAuth client ID; its email and name come from a server-verified Google token. Requests do not create users or permit sign-in; no password is collected. Campus administrators sign in with their PIN and review requests under **Accounts → Pending access requests**. Disable **Demo mode** in WordPress **Settings → Chardho Campus** first; its published demo OTP is unsafe for real accounts. Verify the applicant's identity, email and role independently before approving. The unverified phone is for contact only and is not enabled for sign-in. Approval creates a student or faculty account and attempts to send a WordPress password-reset email; approved Google applicants may sign in with Google even if email delivery fails; rejection deletes the request. If no student roll number was provided, the account is assigned `REQ-<request ID>`.
 
 Configure and test WordPress email delivery (for example via an SMTP plugin) before relying on setup emails. If delivery fails, fix email and have the account holder use WordPress's lost-password page. The email address must match their Google account to use Google sign-in; Google must also be configured separately. Requests are rate-limited, but public forms can attract spam.

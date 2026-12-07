@@ -8,7 +8,7 @@ const SCRIPT_ID = 'google-gsi-client';
  * the same build works on localhost, previews and production. Only ID tokens
  * are sent to the server; no Google access tokens or client secret are used.
  */
-export default function GoogleSignIn({ onCredential, intent = 'signin', showDivider = true }) {
+export default function GoogleSignIn({ onCredential, intent = 'signin', showDivider = true, onAvailability }) {
   const [config, setConfig] = useState(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(null);
@@ -20,15 +20,19 @@ export default function GoogleSignIn({ onCredential, intent = 'signin', showDivi
     api
       .get('/api/auth/google/config')
       .then((payload) => {
-        if (!cancelled) setConfig(payload?.data || { enabled: false });
+        if (!cancelled) {
+          const next = payload?.data || { enabled: false };
+          setConfig(next);
+          if (!next.enabled || !next.clientId) onAvailability?.(false);
+        }
       })
       .catch(() => {
-        if (!cancelled) setConfig({ enabled: false });
+        if (!cancelled) { setConfig({ enabled: false }); onAvailability?.(false); }
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onAvailability]);
 
   useEffect(() => {
     if (!config?.enabled || !config.clientId) return undefined;
@@ -39,6 +43,7 @@ export default function GoogleSignIn({ onCredential, intent = 'signin', showDivi
       const google = window.google;
       if (!google?.accounts?.id || !buttonRef.current) {
         setLoadIssue('Google sign-in is unavailable here. Continue with password or OTP.');
+        onAvailability?.(false);
         return;
       }
       try {
@@ -71,15 +76,20 @@ export default function GoogleSignIn({ onCredential, intent = 'signin', showDivi
         });
         setReady(true);
         setLoadIssue(null);
+        onAvailability?.(true);
       } catch {
         setLoadIssue('Google sign-in is unavailable here. Continue with password or OTP.');
+        onAvailability?.(false);
       }
     };
 
     let script = document.getElementById(SCRIPT_ID);
     const onError = () => {
       script?.remove();
-      if (!cancelled) setLoadIssue('Google is unavailable here. Try again later or contact the campus office.');
+      if (!cancelled) {
+        setLoadIssue('Google is unavailable here. Try again later or contact the campus office.');
+        onAvailability?.(false);
+      }
     };
     if (window.google?.accounts?.id) {
       init();
@@ -106,7 +116,7 @@ export default function GoogleSignIn({ onCredential, intent = 'signin', showDivi
       script?.removeEventListener('load', init);
       script?.removeEventListener('error', onError);
     };
-  }, [config, onCredential, intent]);
+  }, [config, onCredential, intent, onAvailability]);
 
   if (!config) return <p role="status" className="mt-3 text-center text-xs text-slate-500">Loading Google sign-in…</p>;
   if (!config.enabled || !config.clientId) return <p role="status" className="mt-3 rounded-xl bg-slate-100 p-3 text-center text-xs text-slate-600">Google sign-in is not configured yet. Contact the campus office or use another sign-in method.</p>;

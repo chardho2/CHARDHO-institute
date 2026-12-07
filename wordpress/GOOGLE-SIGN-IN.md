@@ -94,7 +94,7 @@ client secret to store.
 
 To request a new account with Google:
 
-1. On the login screen choose **Create account / Request access**, then select
+1. On the login screen choose **Request access**, then select
    Student or Faculty and click **Sign up with Google**.
 2. The site verifies Google's ID token server-side. No user or session is created
    yet; the request is queued under **Admin portal → Accounts → Pending access
@@ -117,8 +117,8 @@ same email. Administrators must use a password and campus PIN.
 | `origin_mismatch` / "The given origin is not allowed" | The browser origin is not on the OAuth client | Add the exact origin (scheme + host + optional port, no path) under **Authorized JavaScript origins**; wait a few minutes |
 | `Error 400: invalid_request` or "Missing required parameter" | A redirect URI or wrong client type was used | The client must be **Web application**; leave redirect URIs empty |
 | `Access blocked: authorisation error` | OAuth app is in **Testing** and the user is not a test user | Add the user under **OAuth consent screen → Test users**, or publish the app |
-| `accounts.google.com` refused to connect | Browser extension, firewall or school network blocks Google | Try another network/browser; the password and OTP paths still work |
-| "Google sign-in is unavailable here. Continue with password or OTP." | The Google script could not load | Check the network/CSP; retry. Password sign-in is unaffected |
+| `accounts.google.com` refused to connect | Browser extension, firewall or school network blocks Google | Try another network/browser; the password option still works |
+| "Google sign-in is unavailable here. Continue with password or contact the campus office." | The Google script could not load | Check the network/CSP; retry. Password sign-in is unaffected |
 | "No active Chardho account uses that Google email" (`account_not_provisioned`) | Email mismatch, inactive account, or no account | Add/activate the student or faculty account with that exact email |
 | "Administrator accounts must sign in with a password and the campus PIN" (`google_admin_requires_pin`) | Expected security rule | Use the admin password + PIN |
 | "Google sign-in needs the PHP OpenSSL extension" (`openssl_missing`) | Host disabled OpenSSL | Enable `openssl` in cPanel → Select PHP Version → Extensions |

@@ -595,3 +595,18 @@ test('the Express server serves the built React app with SPA fallback', () => {
 
 // Keep the URL import ESM-friendly for older Node versions in CI.
 assert.equal(typeof fileURLToPath, 'function');
+
+test('WordPress login offers Google, password fallback and approval-based access requests', () => {
+  const login = read('web/src/pages/WordPressLoginPage.jsx');
+  const gateway = read('web/src/pages/LoginPage.jsx');
+  const google = read('web/src/components/GoogleSignIn.jsx');
+  assert.match(gateway, /<WordPressLoginPage\s*\/>/);
+  assert.match(login, /Request access/);
+  assert.match(login, /googleAvailable === false/);
+  assert.match(login, /Sign in with password/);
+  assert.match(login, /Campus PIN/);
+  assert.match(login, /\/api\/auth\/google\/access-request/);
+  assert.match(login, /\/api\/auth\/access-request/);
+  assert.match(login, /approval/i);
+  assert.match(google, /onAvailability/);
+});

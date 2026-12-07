@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthProvider';
 import { useToast } from '../context/ToastProvider';
 import { Button, Field, Input, Spinner } from '../components/ui';
 import GoogleSignIn from '../components/GoogleSignIn';
+import WordPressLoginPage from './WordPressLoginPage';
 import LoginBackdrop from '../components/LoginBackdrop';
 import { cx } from '../lib/format';
 import { api } from '../lib/api';
@@ -57,6 +58,11 @@ function destinationFor(role, pathname, search) {
 }
 
 export default function LoginPage() {
+  if (typeof window !== 'undefined' && window.CHARDHO_WP) return <WordPressLoginPage />;
+  return <LegacyLoginPage />;
+}
+
+function LegacyLoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { push } = useToast();
