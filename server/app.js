@@ -141,16 +141,17 @@ export function createApp() {
   // Mounting it before the site gate keeps the private upload flow working.
   app.use('/api/documents', documentRoutes);
 
-  // Everything else in the API is private. The React bundle and static assets
-  // stay public so the browser can render the login screen, but no catalog,
-  // guidance, verification or portal data is served without a valid session.
+  // Allow only explicitly public website endpoints through the site gate.
+  // Role-scoped APIs remain authenticated, including /faculty/profile etc.
   app.use('/api', (req, res, next) => {
-    // QR images are embedded with <img> tags and printed on certificates, so
-    // they cannot attach an Authorization header. The image itself contains
-    // only the public verification URL.
-    if (req.method === 'GET' && /^\/certificates\/[^/]+\/qr\/?$/.test(req.path)) {
-      return next();
-    }
+    const publicRead = req.method === 'GET' && (
+      /^\/(legal|courses|timetable|faculty|announcements)\/?$/.test(req.path) ||
+      /^\/courses\/[A-Za-z0-9-]+\/?$/.test(req.path) ||
+      /^\/certificates\/[^/]+(?:\/qr)?\/?$/.test(req.path)
+    );
+    const publicWrite = req.method === 'POST' &&
+      /^\/(enrollments|contact|certificates\/verify|guidance\/(recommend|ask|leads))\/?$/.test(req.path);
+    if (publicRead || publicWrite) return next();
     return authenticate(req, res, next);
   });
 
@@ -221,8 +222,7 @@ export function createApp() {
     });
   });
 
-  // Authenticated routers. The catalog/guidance/public routers still run after
-  // the login gate, then role-scoped routers apply their own RBAC checks.
+  // Public routers follow the explicit allowlist above; role-scoped routers enforce RBAC.
   app.use('/api/guidance', guidanceRoutes);
   app.use('/api', publicRoutes);
   app.use('/api/student', studentRoutes);

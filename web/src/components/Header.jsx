@@ -234,7 +234,7 @@ export default function Header() {
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
-            <button
+            {user ? <button
               type="button"
               onClick={handleLogout}
               aria-label="Sign out"
@@ -242,7 +242,7 @@ export default function Header() {
               className="hidden h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:border-rose-300 hover:text-rose-600 sm:flex dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:border-rose-400/40 dark:hover:text-rose-300"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-            </button>
+            </button> : <Link to="/portal/login" className="hidden whitespace-nowrap rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white sm:inline-flex">Sign in</Link>}
 
             <div className="hidden 2xl:block">
               <Button to="/courses" size="sm" className="whitespace-nowrap">Explore courses</Button>
@@ -306,7 +306,7 @@ export default function Header() {
               })}
             </div>
           </div>
-          <div className="container-page mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5">
+          {user ? <div className="container-page mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5">
             <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
               Signed in
             </p>
@@ -322,7 +322,7 @@ export default function Header() {
               <LogOut className="h-4 w-4" aria-hidden="true" />
               Sign out
             </button>
-          </div>
+          </div> : <div className="container-page mt-3"><Button to="/portal/login" variant="secondary" className="w-full">Sign in or request access</Button></div>}
           <div className="container-page mt-3">
             <Button to="/courses" className="w-full" size="lg">
               Explore courses & fees

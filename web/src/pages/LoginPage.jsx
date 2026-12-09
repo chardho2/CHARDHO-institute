@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   GraduationCap,
@@ -295,6 +295,7 @@ function LegacyLoginPage() {
         </section>
 
         <section className="mx-auto w-full max-w-md lg:mx-0 lg:justify-self-end">
+          <Link to="/" className="mb-5 inline-flex text-sm font-bold text-white hover:underline">← Back to website</Link>
           <div className="mb-5 flex items-center gap-3 lg:hidden">
             <img
               src="/icon-192.png"

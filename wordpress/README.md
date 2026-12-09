@@ -91,7 +91,7 @@ File Manager to `wp-content/plugins/chardho-core/`, then activate it in
 
 1. WordPress admin → **Appearance → Themes → Add New → Upload Theme**.
 2. Choose `releases/chardho-aspire-1.0.0.zip` → **Install Now** → **Activate**.
-3. Open the site. The Chardho sign-in screen should appear.
+3. Open the site. Guests should see the public homepage; choose Sign in for the portals.
 
 ### Step 5 — Set permalinks
 
@@ -103,7 +103,7 @@ the private-upload rule in section 8.
 
 ### Step 6 — Test all three accounts
 
-Open the site, choose the **Admin** tab, and sign in with the campus
+Open `/portal/login`, choose the **Admin** tab, and sign in with the campus
 administrator account below. Then repeat for **Faculty** and **Student**.
 Reload each dashboard — the session must survive a reload.
 
@@ -156,7 +156,8 @@ Additional demo values:
 
 | Screen | URL |
 | --- | --- |
-| Website / sign-in | `/` |
+| Public website | `/` |
+| Campus sign-in / request access | `/portal/login` |
 | Student dashboard | `/portal/student/dashboard` |
 | Faculty dashboard | `/portal/faculty/dashboard` |
 | Administrator dashboard | `/portal/admin/dashboard` |
@@ -168,8 +169,7 @@ Additional demo values:
 | Contact | `/contact` |
 | Terms / fees / privacy | `/terms`, `/fee-policy`, `/privacy` |
 
-The whole site is behind the campus sign-in, matching the published campus
-application. There is no anonymous browsing. Visitors may request an account; administrator approval is required.
+Guests can browse the public site, use guidance and contact forms, and verify certificates. Student, faculty and admin workspaces require a role-authorized campus session. Applicants may access only their own document session with an enrollment reference and phone. Visitors may request an account; administrator approval is required.
 
 ---
 
@@ -189,9 +189,7 @@ protection, attendance register and campus attendance summary, guidance leads,
 catalogue CRUD, announcements, certificate issue/revoke with QR codes, account
 creation/activation and a read-only database inventory.
 
-Certificate verification is public-by-design through `/verify` (the page itself
-sits behind the campus sign-in in this build, but the REST verifier also accepts
-a credential ID/serial).
+Certificate verification is public through `/verify` using a credential ID or serial.
 
 ---
 

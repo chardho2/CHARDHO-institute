@@ -21,7 +21,7 @@ before(async () => {
   await once(server, 'listening');
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-  // The whole site is private, so every non-auth request needs a session.
+  // Keep a signed-in student for role-specific integration tests.
   const gateLogin = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -115,28 +115,22 @@ test('health endpoint reports a working database', async () => {
   assert.equal(res.body.data.database, 'ok');
 });
 
-test('the API refuses site data until a campus session exists', async () => {
-  for (const path of [
-    '/api/courses',
-    '/api/legal',
-    '/api/timetable',
-    '/api/faculty',
-    '/api/announcements',
-    '/api/certificates/CHARDHO-FS-2026-8841',
-  ]) {
-    const locked = await api(path, { token: null });
-    assert.equal(locked.status, 401, `${path} must require login`);
-    assert.equal(locked.body.error.code, 'unauthorized');
+test('guest access is limited to public website APIs', async () => {
+  for (const path of ['/api/courses', '/api/legal', '/api/timetable', '/api/faculty', '/api/announcements', '/api/certificates/CHARDHO-FS-2026-8841']) {
+    const response = await api(path, { token: null });
+    assert.equal(response.status, 200, `${path} must be public`);
   }
-
-  // Login, health checks and printable QR images must keep working pre-auth.
-  const health = await fetch(`${baseUrl}/api/health`);
-  assert.equal(health.status, 200);
+  for (const path of ['/api/student/dashboard', '/api/student/attendance', '/api/faculty/profile', '/api/faculty/students', '/api/admin/summary', '/api/admin/documents', '/api/admin/users', '/api/documents']) {
+    const response = await api(path, { token: null });
+    assert.equal(response.status, 401, `${path} must require a session`);
+  }
+  const invalidContact = await api('/api/contact', { method: 'POST', body: {}, token: null });
+  assert.equal(invalidContact.status, 422, 'guests can reach validation on public forms');
+  const invalidGuidance = await api('/api/guidance/recommend', { method: 'POST', body: {}, token: null });
+  assert.notEqual(invalidGuidance.status, 401, 'guests can use guidance');
   const qr = await fetch(`${baseUrl}/api/certificates/CHARDHO-FS-2026-8841/qr`);
   assert.equal(qr.status, 200);
   assert.match(qr.headers.get('content-type') || '', /image\/svg\+xml/);
-  const loginPage = await fetch(`${baseUrl}/portal/admin`, { headers: { accept: 'text/html' } });
-  assert.equal(loginPage.status, 200, 'the shell must load so React can render the login gate');
 });
 
 test('API index lists resources', async () => {

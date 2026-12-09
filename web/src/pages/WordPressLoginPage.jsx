@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, GraduationCap, LockKeyhole, Mail, Phone, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import GoogleSignIn from '../components/GoogleSignIn';
 import { useAuth } from '../context/AuthProvider';
@@ -140,6 +140,7 @@ export default function WordPressLoginPage() {
 
       <section className="flex items-center justify-center px-5 py-8 sm:px-10 sm:py-12">
         <div className="w-full max-w-[460px]">
+          <Link to="/" className="mb-5 inline-flex items-center gap-2 text-xs font-bold text-indigo-700 hover:underline"><ArrowLeft className="h-4 w-4" /> Back to website</Link>
           <div className="mb-7 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-600"><span className="h-2 w-2 rounded-full bg-emerald-400" /> Secure campus access</div>
           <div className="rounded-[28px] border border-slate-200/80 bg-white p-6 shadow-[0_18px_70px_-25px_rgba(32,41,78,0.25)] sm:p-9">
             {sent ? (

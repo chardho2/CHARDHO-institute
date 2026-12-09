@@ -16,6 +16,12 @@ import StudentPortal from './pages/portals/StudentPortal';
 import FacultyPortal from './pages/portals/FacultyPortal';
 import AdminPortal from './pages/portals/AdminPortal';
 import NotFoundPage from './pages/NotFoundPage';
+import { useAuth } from './context/AuthProvider';
+
+function PortalEntry() {
+  const { user } = useAuth();
+  return <Navigate to={user?.role ? `/portal/${user.role}/dashboard` : '/portals'} replace />;
+}
 
 export default function App() {
   return (
@@ -35,6 +41,7 @@ export default function App() {
           <Route path="timetable" element={<TimetablePage />} />
           <Route path="contact" element={<ContactPage />} />
           <Route path="portals" element={<PortalsPage />} />
+          <Route path="portal/login" element={<PortalEntry />} />
           <Route path="portal" element={<Navigate to="/portals" replace />} />
           <Route path="portal/student" element={<StudentPortal />} />
           <Route path="portal/student/dashboard" element={<StudentPortal />} />

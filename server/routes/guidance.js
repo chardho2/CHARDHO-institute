@@ -49,7 +49,7 @@ function publishedCourses() {
 }
 
 // ------------------------------------------------------------ Recommendations
-router.post('/recommend', validate({ body: profileSchema }), (req, res) => {
+router.post('/recommend', writeLimiter, validate({ body: profileSchema }), (req, res) => {
   const courses = publishedCourses();
   if (!courses.length) throw ApiError.notFound('The course catalog is being updated');
   const result = recommend(courses, req.body);
@@ -64,6 +64,7 @@ router.post('/recommend', validate({ body: profileSchema }), (req, res) => {
 // ------------------------------------------------------------- Auto replies
 router.post(
   '/ask',
+  writeLimiter,
   validate({ body: z.object({ message: z.string().trim().min(1).max(500) }) }),
   (req, res) => {
     const courses = publishedCourses();

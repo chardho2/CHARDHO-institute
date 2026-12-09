@@ -1,15 +1,18 @@
 import { LockKeyhole } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthProvider';
 import { Spinner } from './ui';
 import LoginPage from '../pages/LoginPage';
 
 /**
- * Full-site login gate. Public routes, portals and assets stay behind this
- * component; until AuthProvider restores a valid session, no page content is
- * rendered. The API enforces the same rule server-side.
+ * Gate only campus workspaces and the explicit sign-in route. Public pages
+ * remain visible to guests; protected APIs still enforce their own roles.
  */
 export default function AccessGate({ children }) {
   const { user, ready } = useAuth();
+  const { pathname } = useLocation();
+  const protectedRoute = /^\/portal\/(student|faculty|admin|login)(?:\/|$)/.test(pathname);
+  if (!protectedRoute) return children;
 
   if (!ready) {
     return (
@@ -28,7 +31,7 @@ export default function AccessGate({ children }) {
           </span>
           <p className="font-display text-lg font-extrabold tracking-tight">Checking your campus session…</p>
           <p className="max-w-sm text-xs leading-relaxed text-slate-400">
-            This website is private. You will be asked to sign in if your session has expired.
+            Campus workspaces require a valid sign-in.
           </p>
           <Spinner className="h-5 w-5 text-accent-300" />
         </div>

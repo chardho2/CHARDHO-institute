@@ -4,8 +4,8 @@ The Hindupur campus platform: a **React 19 + Vite** frontend (premium light/dark
 design, installable PWA) on top of a real **Express + SQLite/PostgreSQL** backend that
 persists the catalog, faculty, enrollments, serial-numbered certificates with
 verification QR codes, enquiries, notes, the weekly class timetable, class
-attendance and the three role portals. The **entire website is private**: every route opens through
-a campus login gate, and the API refuses site data without a valid session. Applicants can upload
+attendance and the three role portals. Guests can browse the public site; campus
+portals and private APIs require a role-authorized session. Applicants can upload
 qualification and ID documents into a private review queue that admissions staff
 verify or reject.
 
@@ -274,11 +274,7 @@ Admins see the serial, a live QR thumbnail and a **PDF** button in
 downloaded PDF contains the serial, credential ID and a `SCAN TO VERIFY` QR.
 Existing certificates are backfilled with serial numbers once on boot.
 
-Because the whole website is private, scanning a certificate QR opens the
-campus login first and then returns to `/verify?serial=…`. Recruiters need a
-campus-issued account to complete verification. The QR **image** endpoint stays
-open so printed certificates, the PDF generator and `<img>` thumbnails render
-without a bearer token.
+Scanning a certificate QR opens the public `/verify?serial=…` page. The QR image and certificate verification endpoints do not require a campus account.
 
 ---
 
@@ -430,11 +426,15 @@ with `401 unauthorized` and a friendly `Sign in to continue` message.
 | `GET` | `/api/certificates/:credentialId/qr?format=svg\|png` | QR image embedded by `<img>`/PDF; contains only the verification URL |
 | `GET`/`POST`/`DELETE` | `/api/documents...` | Requires its own enrollment document token or a student session |
 
-### After sign-in (any role)
+### Public website APIs (no sign-in required)
+
+The catalog, legal, timetable, faculty directory, announcements, certificate
+verification, enrollment, contact and guidance routes below are available to
+guests. The API index itself still requires a session.
 
 | Method | Path | Description |
 | ------ | ---- | ----------- |
-| `GET` | `/api` | API index |
+| `GET` | `/api` | API index (requires sign-in) |
 | `GET` | `/api/legal` | Published policy version + links |
 | `GET` | `/api/courses?category=&q=` | Published catalog |
 | `GET` | `/api/courses/:id` | Course detail, including published `timetable[]` |
